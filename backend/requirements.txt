@@ -1,0 +1,65 @@
+# Core Framework
+fastapi
+uvicorn[standard]
+python-multipart
+websockets
+
+# LangChain & LangGraph (Agentic AI)
+langchain
+langchain-community
+langchain-core
+langgraph
+langsmith
+
+# LLM Providers
+langchain-groq
+groq
+openai
+langchain-openai
+
+# Vector Databases & RAG
+faiss-cpu
+chromadb
+sentence-transformers
+tiktoken
+langchain-huggingface
+
+
+# Document Processing
+pypdf
+python-docx
+reportlab
+beautifulsoup4
+lxml
+markdown
+
+# Web Research
+tavily-python
+httpx
+requests
+
+# Data Processing
+numpy<2.0.0
+pandas
+sqlalchemy
+psycopg2-binary
+supabase
+
+# Utilities
+python-dotenv
+pydantic
+pydantic-settings
+
+# Monitoring & Logging
+loguru
+mlflow
+prometheus-client
+
+# Async & Background Tasks
+celery
+redis
+
+# Testing (Optional)
+pytest
+pytest-asyncio
+langchain-text-splitters

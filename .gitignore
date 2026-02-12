@@ -1,0 +1,70 @@
+# General
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+.pytest_cache/
+.coverage
+htmlcov/
+backend/venv/
+backend/.venv/
+
+# Node.js / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+
+# Backend Data & Storage
+backend/data/sessions.json
+backend/data/sessions.db
+backend/src/data/sessions.json
+backend/src/data/sessions.db
+backend/src/data/
+
+# Vector Stores (FAISS/Chroma)
+backend/data/vector_store/
+backend/src/data/vector_store/
+*.index
+*.pkl
+
+# Generated Exports (PDF/DOCX)
+backend/data/exports/*
+backend/src/data/exports/*
+!backend/data/exports/.gitkeep
+
+# Logs
+logs/
+*.log
+backend/logs/
+
+# Large Model Files
+*.bin
+*.pt
+*.pth
+*.onnx
+
+# Temporary/Test Files
+backend/test_export.py
+backend/test_db_error_log.txt
