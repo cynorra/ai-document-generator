@@ -2,7 +2,7 @@
 
 LangGraph, LangChain ve RAG teknolojileri kullanılarak geliştirilmiş, kurumsal düzeyde doküman üretim sistemi. Bu proje, kullanıcı gereksinimlerine dayalı olarak kapsamlı raporlar, makaleler ve belgeler oluşturmak için çoklu ajan (multi-agent) mimarisini kullanır.
 
-## 🌟 Özellikler
+## Özellikler
 
 - **Ajan Tabanlı Yapay Zeka Mimarisi**: LangGraph orkestrasyonu ile yönetilen çoklu ajan sistemi.
 - **RAG Destekli**: FAISS vektör veritabanı ile anlamsal arama ve bağlam farkındalığı.
@@ -11,7 +11,7 @@ LangGraph, LangChain ve RAG teknolojileri kullanılarak geliştirilmiş, kurumsa
 - **Profesyonel Dışa Aktarım**: Oluşturulan dokümanları DOCX ve PDF formatlarında indirme imkanı.
 - **Dinamik Arayüz**: React ve Tailwind CSS ile geliştirilmiş modern ve duyarlı kullanıcı arayüzü.
 
-## 🏗️ Mimari
+## Mimari
 
 Sistem, verimli ve tutarlı doküman üretimi için aşağıdaki ajanları koordine eder:
 
@@ -30,7 +30,7 @@ Frontend (React) <-> WebSocket <-> Backend (FastAPI + LangGraph)
 - **Writer Agent**: Toplanan verileri kullanarak, RAG desteği ile zengin içerikli bölümler yazar.
 - **Quality/Editor Agent**: İçeriği dil bilgisi, akıcılık ve tutarlılık açısından denetler.
 
-## 🛠️ Teknoloji Yığını
+## Teknoloji Yığını
 
 ### Backend
 - **Framework**: FastAPI
@@ -46,7 +46,7 @@ Frontend (React) <-> WebSocket <-> Backend (FastAPI + LangGraph)
 - **Editör**: TipTap (Zengin metin editörü)
 - **Bağlantı**: WebSocket, Axios
 
-## 🚀 Kurulum ve Başlangıç
+## Kurulum ve Başlangıç
 
 Projeyi yerel ortamınızda çalıştırmak için aşağıdaki adımları izleyin.
 
