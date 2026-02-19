@@ -74,9 +74,6 @@ venv\Scripts\activate
 # Bağımlılıkları yükleme
 pip install -r requirements.txt
 
-# Çevre değişkenlerini ayarlama (.env dosyasını oluşturun ve API anahtarlarınızı girin)
-# GROQ_API_KEY, TAVILY_API_KEY, OPENAI_API_KEY vb.
-
 # Sunucuyu başlatma
 cd src
 python main.py
@@ -104,11 +101,3 @@ Uygulama `http://localhost:5173` adresinde çalışacaktır.
 4. Oluşturulan taslağı inceleyin ve onaylayın.
 5. Ajanların araştırma ve yazma sürecini canlı olarak izleyin.
 6. Tamamlanan dokümanı DOCX veya PDF olarak indirin.
-
-## 📄 Lisans
-
-Bu proje MIT Lisansı altında lisanslanmıştır. Detaylar için `LICENSE` dosyasına bakabilirsiniz.
-
-## 🤝 Katkıda Bulunma
-
-Katkılarınızı bekliyoruz! Lütfen bir "Pull Request" göndermeden önce mevcut sorunları (issues) kontrol edin veya yeni bir özellik önerisi için bir tartışma başlatın.
