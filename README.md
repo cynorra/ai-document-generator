@@ -20,8 +20,8 @@ Frontend (React) <-> WebSocket <-> Backend (FastAPI + LangGraph)
                                         ├── Planlayıcı Ajan (Planner Agent)
                                         ├── Araştırmacı Ajan (Research Agent)
                                         ├── Yazar Ajan (Writer Agent)
-                                        ├── RAG Servisi (FAISS/ChromaDB)
-                                        └── LLM Servisi (Groq/OpenAI)
+                                        ├── RAG Servisi (FAISS yedek ChromaDB)
+                                        └── LLM Servisi (Groq main: llama-3.3-70b-versatile hizli llama-3.1-8b-instant)
 ```
 
 ### Temel Bileşenler & Ajanlar
@@ -74,9 +74,8 @@ venv\Scripts\activate
 # Bağımlılıkları yükleme
 pip install -r requirements.txt
 
-# Çevre değişkenlerini ayarlama
-cp .env.example .env
-# .env dosyasını açın ve API anahtarlarınızı girin (GROQ_API_KEY, TAVILY_API_KEY vb.)
+# Çevre değişkenlerini ayarlama (.env dosyasını oluşturun ve API anahtarlarınızı girin)
+# GROQ_API_KEY, TAVILY_API_KEY, OPENAI_API_KEY vb.
 
 # Sunucuyu başlatma
 cd src
@@ -105,33 +104,6 @@ Uygulama `http://localhost:5173` adresinde çalışacaktır.
 4. Oluşturulan taslağı inceleyin ve onaylayın.
 5. Ajanların araştırma ve yazma sürecini canlı olarak izleyin.
 6. Tamamlanan dokümanı DOCX veya PDF olarak indirin.
-
-## 🔑 Çevre Değişkenleri (.env)
-
-Backend için `.env` dosyanız şu formatta olmalıdır:
-
-```env
-# LLM Sağlayıcıları
-GROQ_API_KEY=gsk_...
-OPENAI_API_KEY=sk-...
-
-# Web Araştırma
-TAVILY_API_KEY=tvly-...
-
-# Veritabanı & RAG
-VECTOR_DB=faiss  # veya chromadb
-DATABASE_URL=sqlite:///./data/sessions.db
-
-# Opsiyonel (Supabase & Redis)
-SUPABASE_URL=...
-SUPABASE_KEY=...
-# REDIS_URL=redis://localhost:6379/0
-
-# Model Yapılandırması
-PRIMARY_MODEL=llama-3.3-70b-versatile
-FAST_MODEL=llama-3.1-8b-instant
-EMBEDDING_MODEL=text-embedding-3-small
-```
 
 ## 📄 Lisans
 
