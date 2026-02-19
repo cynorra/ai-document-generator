@@ -1,6 +1,6 @@
 """
 Planner Agent
-Creates document outline and structure
+PDF'in genel structure tasarlamak icin
 """
 from typing import Dict, List
 from orchestrator.state import AgentState, OutlineSection
@@ -12,12 +12,10 @@ from config import settings
 
 
 class PlannerAgent:
-    """
-    Agent responsible for creating document outline and structure
-    """
-    
     def __init__(self):
         self.llm = get_llm_service()
+
+        #  "sen bir doküman mimarısın, sadece JSON üret" prompt.
         
         self.system_prompt = """You are an expert document architect and planner.
 Your job is to create comprehensive, well-structured outlines for documents.
@@ -46,36 +44,29 @@ Output ONLY valid JSON matching this structure:
   "document_flow": "Brief description of document narrative"
 }"""
     
-    def _clean_json_response(self, response: str) -> str:
-        """Clean LLM response to ensure valid JSON"""
+    def clean_json(self, response: str) -> str:
         cleaned = response.strip()
-        # Remove markdown code blocks
         if "```" in cleaned:
-            # Try to find JSON start and end
             start = cleaned.find("{")
-            end = cleaned.rfind("}") + 1
+            end = cleaned.rfind("}") + 1 # +1 son } karakterini de dahil etmek için
             if start >= 0 and end > start:
                 return cleaned[start:end]
         return cleaned
 
     async def create_outline(self, state: AgentState) -> AgentState:
-        """
-        Create document outline based on user requirements
-        
-        Args:
-            state: Current agent state
-            
-        Returns:
-            Updated state with outline
-        """
         logger.info("Planner Agent: Creating document outline")
         
         req = state["user_requirements"]
         
+        topic_input = req['topic']
+        if len(topic_input) > 500:
+             logger.warning("Topic is too long, truncating for planner prompt.")
+             topic_input = topic_input[:500] + "... (truncated)"
+             
         # Build prompt
         prompt = f"""Create a comprehensive document outline for:
 
-Topic: {req['topic']}
+Topic: {topic_input}
 Document Type: {req.get('document_type', 'professional document')}
 Target Audience: {req.get('target_audience', 'general')}
 Technical Level: {req.get('technical_level', 'intermediate')}
@@ -90,9 +81,8 @@ Create a detailed outline that:
 5. Each section has subsections and keywords
 
 Remember: Output ONLY valid JSON, no additional text."""
-
+        # promptu llme gonderme icin
         try:
-            # Generate outline
             response = await self.llm.chat(
                 messages=[{"role": "user", "content": prompt}],
                 system_prompt=self.system_prompt,
@@ -100,11 +90,11 @@ Remember: Output ONLY valid JSON, no additional text."""
                 max_tokens=2048
             )
             
-            # Parse JSON
-            response = self._clean_json_response(response)
+            # JSON'u parse etme
+            response = self.clean_json(response)
             outline_data = json.loads(response)
             
-            # Convert to OutlineSection objects
+            # OutlineSection nesnelerine cevirme
             sections = []
             for i, section_data in enumerate(outline_data["sections"]):
                 sections.append(OutlineSection(
@@ -116,12 +106,12 @@ Remember: Output ONLY valid JSON, no additional text."""
                     keywords=section_data.get("keywords", [])
                 ))
             
-            # Update state
+            # State'i güncelleme
             state["outline"] = sections
             state["current_phase"] = "outlining"
             state["pending_user_approval"] = "outline"
             
-            # Create agent message for UI
+            # Chat'e outline'ı ekle
             state["agent_messages"].append({
                 "agent": "planner",
                 "type": "outline_created",
@@ -134,10 +124,9 @@ Remember: Output ONLY valid JSON, no additional text."""
             
             logger.success(f"Created outline with {len(sections)} sections")
             
-            # Add to conversation
             state["conversation_history"].append({
                 "role": "assistant",
-                "content": self._format_outline_for_display(sections, outline_data),
+                "content": self.format_outline_display(sections, outline_data),
                 "timestamp": datetime.now().isoformat()
             })
             
@@ -160,14 +149,14 @@ Remember: Output ONLY valid JSON, no additional text."""
             })
             return state
     
-    def _format_outline_for_display(
+    def format_outline_display(
         self,
         sections: List[OutlineSection],
         outline_data: Dict
     ) -> str:
-        """Format outline for chat display"""
+        """Outline'ı okunabilir markdown'a çevirir:"""
         
-        output = f"📋 **Document Outline Created**\n\n"
+        output = f" **Document Outline Created**\n\n"
         output += f"*{outline_data.get('document_flow', '')}*\n\n"
         output += f"**Total Estimated Pages:** {outline_data.get('total_estimated_pages', 'N/A')}\n\n"
         
@@ -188,6 +177,7 @@ Remember: Output ONLY valid JSON, no additional text."""
         return output
     
     async def revise_outline(
+        # Kullanıcı "daha fazla bölüm ekle" gibi geri bildirim verirse revize etmek icin.
         self,
         state: AgentState,
         feedback: str
@@ -229,10 +219,9 @@ Output ONLY valid JSON in the same format."""
                 temperature=0.7
             )
             
-            response = self._clean_json_response(response)
+            response = self.clean_json(response)
             outline_data = json.loads(response)
             
-            # Convert to OutlineSection objects
             sections = []
             for i, section_data in enumerate(outline_data["sections"]):
                 sections.append(OutlineSection(
@@ -250,7 +239,7 @@ Output ONLY valid JSON in the same format."""
             
             state["conversation_history"].append({
                 "role": "assistant",
-                "content": f"I've revised the outline based on your feedback:\n\n{self._format_outline_for_display(sections, outline_data)}",
+                "content": f"I've revised the outline based on your feedback:\n\n{self.format_outline_display(sections, outline_data)}",
                 "timestamp": datetime.now().isoformat()
             })
             
@@ -262,8 +251,6 @@ Output ONLY valid JSON in the same format."""
             state["errors"].append(f"Outline revision failed: {str(e)}")
             return state
 
-
-# Singleton
 _planner_agent: 'PlannerAgent' = None
 
 def get_planner_agent() -> PlannerAgent:

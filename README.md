@@ -1,185 +1,142 @@
-# AI Document Generator
+# AI Doküman Oluşturucu (AI Document Generator)
 
-Enterprise-grade document generation system using LangGraph, LangChain, and RAG.
+LangGraph, LangChain ve RAG teknolojileri kullanılarak geliştirilmiş, kurumsal düzeyde doküman üretim sistemi. Bu proje, kullanıcı gereksinimlerine dayalı olarak kapsamlı raporlar, makaleler ve belgeler oluşturmak için çoklu ajan (multi-agent) mimarisini kullanır.
 
-## 🌟 Features
+## 🌟 Özellikler
 
-- **Agentic AI Architecture**: Multi-agent system with LangGraph orchestration
-- **RAG-Powered**: FAISS vector store with semantic search
-- **Web Research**: Tavily integration for current information
-- **Real-time Collaboration**: WebSocket-based live updates
-- **Professional Exports**: DOCX and PDF generation
-- **Responsive UI**: React + Tailwind CSS
+- **Ajan Tabanlı Yapay Zeka Mimarisi**: LangGraph orkestrasyonu ile yönetilen çoklu ajan sistemi.
+- **RAG Destekli**: FAISS vektör veritabanı ile anlamsal arama ve bağlam farkındalığı.
+- **Web Araştırması**: Tavily entegrasyonu ile güncel bilgilere erişim ve kaynak toplama.
+- **Gerçek Zamanlı İşbirliği**: WebSocket tabanlı canlı güncellemeler ve ilerleme takibi.
+- **Profesyonel Dışa Aktarım**: Oluşturulan dokümanları DOCX ve PDF formatlarında indirme imkanı.
+- **Dinamik Arayüz**: React ve Tailwind CSS ile geliştirilmiş modern ve duyarlı kullanıcı arayüzü.
 
-## 🏗️ Architecture
+## 🏗️ Mimari
+
+Sistem, verimli ve tutarlı doküman üretimi için aşağıdaki ajanları koordine eder:
 
 ```
 Frontend (React) <-> WebSocket <-> Backend (FastAPI + LangGraph)
-                                        ├── Planner Agent
-                                        ├── Research Agent
-                                        ├── Writer Agent
-                                        ├── RAG Service (FAISS)
-                                        └── LLM Service (Groq)
+                                        ├── Planlayıcı Ajan (Planner Agent)
+                                        ├── Araştırmacı Ajan (Research Agent)
+                                        ├── Yazar Ajan (Writer Agent)
+                                        ├── RAG Servisi (FAISS/ChromaDB)
+                                        └── LLM Servisi (Groq/OpenAI)
 ```
 
-## 🚀 Quick Start
+### Temel Bileşenler & Ajanlar
+- **Planner Agent**: Kullanıcı isteğini analiz eder ve detaylı bir doküman taslağı oluşturur.
+- **Research Agent**: Tavily kullanarak her bir bölüm için internetten derinlemesine araştırma yapar.
+- **Writer Agent**: Toplanan verileri kullanarak, RAG desteği ile zengin içerikli bölümler yazar.
+- **Quality/Editor Agent**: İçeriği dil bilgisi, akıcılık ve tutarlılık açısından denetler.
 
-### Prerequisites
+## 🛠️ Teknoloji Yığını
 
-- Python 3.10+
-- Node.js 18+
-- Groq API Key (free at groq.com)
-- Tavily API Key (free tier available)
-- OpenAI API Key (for embeddings)
+### Backend
+- **Framework**: FastAPI
+- **AI/LLM**: LangChain, LangGraph, Groq (Llama 3), OpenAI (Embeddings)
+- **Veritabanı**: FAISS (Vektör), SQLite/Supabase (Oturumlar)
+- **Araştırma**: Tavily API
+- **Doküman İşleme**: python-docx, ReportLab
 
-### Backend Setup
+### Frontend
+- **Kütüphane**: React 18
+- **Stil**: Tailwind CSS
+- **Durum Yönetimi**: Zustand
+- **Editör**: TipTap (Zengin metin editörü)
+- **Bağlantı**: WebSocket, Axios
+
+## 🚀 Kurulum ve Başlangıç
+
+Projeyi yerel ortamınızda çalıştırmak için aşağıdaki adımları izleyin.
+
+### Gereksinimler
+- Python 3.10 veya üzeri
+- Node.js 18 veya üzeri
+- Groq API Anahtarı (groq.com'dan ücretsiz alınabilir)
+- Tavily API Anahtarı (tavily.com'dan alınabilir)
+- OpenAI API Anahtarı (Embedding işlemleri için)
+
+### 1. Backend Kurulumu
 
 ```bash
 cd backend
 
-# Create virtual environment
+# Sanal ortam oluşturma
 python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
 
-# Install dependencies
+# Sanal ortamı aktif etme
+# Windows için:
+venv\Scripts\activate
+# Linux/Mac için:
+# source venv/bin/activate
+
+# Bağımlılıkları yükleme
 pip install -r requirements.txt
 
-# Setup environment
+# Çevre değişkenlerini ayarlama
 cp .env.example .env
-# Edit .env and add your API keys
+# .env dosyasını açın ve API anahtarlarınızı girin (GROQ_API_KEY, TAVILY_API_KEY vb.)
 
-# Run server
+# Sunucuyu başlatma
 cd src
 python main.py
 ```
+Sunucu `http://localhost:8000` adresinde çalışacaktır.
 
-Server will start on http://localhost:8000
-
-### Frontend Setup
+### 2. Frontend Kurulumu
 
 ```bash
 cd frontend
 
-# Install dependencies
+# Bağımlılıkları yükleme
 npm install
 
-# Run development server
+# Geliştirme sunucusunu başlatma
 npm run dev
 ```
+Uygulama `http://localhost:5173` adresinde çalışacaktır.
 
-Frontend will start on http://localhost:5173
+## 📝 Kullanım
 
-## 📝 Usage
+1. Tarayıcınızda `http://localhost:5173` adresini açın.
+2. Sohbet paneline konu başlığınızı veya isteğinizi yazın (Örn: "Blokzincir teknolojisi hakkında 20 sayfalık bir rapor hazırla").
+3. Yapay zeka, gereksinimleri netleştirmek için size sorular sorabilir.
+4. Oluşturulan taslağı inceleyin ve onaylayın.
+5. Ajanların araştırma ve yazma sürecini canlı olarak izleyin.
+6. Tamamlanan dokümanı DOCX veya PDF olarak indirin.
 
-1. Open http://localhost:5173
-2. Start a conversation: "I need a 30-page report on blockchain technology"
-3. Answer AI's questions to refine requirements
-4. Review and approve the outline
-5. AI writes sections one by one
-6. Review each section and approve or request revisions
-7. Export final document as DOCX or PDF
+## 🔑 Çevre Değişkenleri (.env)
 
-## 🔑 Environment Variables
+Backend için `.env` dosyanız şu formatta olmalıdır:
 
 ```env
-# LLM
-GROQ_API_KEY=your_key_here
-OPENAI_API_KEY=your_key_here
+# LLM Sağlayıcıları
+GROQ_API_KEY=gsk_...
+OPENAI_API_KEY=sk-...
 
-# Research
-TAVILY_API_KEY=your_key_here
+# Web Araştırma
+TAVILY_API_KEY=tvly-...
 
-# Vector DB
-VECTOR_DB=faiss  # or chromadb, pinecone
+# Veritabanı & RAG
+VECTOR_DB=faiss  # veya chromadb
+DATABASE_URL=sqlite:///./data/sessions.db
 
-# Models
-PRIMARY_MODEL=llama-3.1-70b-versatile
+# Opsiyonel (Supabase & Redis)
+SUPABASE_URL=...
+SUPABASE_KEY=...
+# REDIS_URL=redis://localhost:6379/0
+
+# Model Yapılandırması
+PRIMARY_MODEL=llama-3.3-70b-versatile
 FAST_MODEL=llama-3.1-8b-instant
 EMBEDDING_MODEL=text-embedding-3-small
 ```
 
-## 📊 Project Structure
+## 📄 Lisans
 
-```
-backend/
-├── src/
-│   ├── agents/           # LangChain agents
-│   ├── services/         # LLM, Tavily, RAG, Export
-│   ├── orchestrator/     # LangGraph workflow
-│   └── main.py          # FastAPI app
+Bu proje MIT Lisansı altında lisanslanmıştır. Detaylar için `LICENSE` dosyasına bakabilirsiniz.
 
-frontend/
-├── src/
-│   ├── components/      # React components
-│   ├── hooks/           # Custom hooks
-│   ├── store/           # Zustand state
-│   └── App.jsx         # Main app
-```
+## 🤝 Katkıda Bulunma
 
-## 🛠️ Tech Stack
-
-**Backend:**
-- FastAPI - Web framework
-- LangChain - LLM framework
-- LangGraph - Agentic workflows
-- Groq - LLM provider (Llama 3.1)
-- Tavily - Web research
-- FAISS - Vector database
-- python-docx - DOCX generation
-- ReportLab - PDF generation
-
-**Frontend:**
-- React 18
-- Tailwind CSS
-- Zustand - State management
-- TipTap - Rich text editor
-- WebSocket - Real-time communication
-
-## 🎯 Key Components
-
-### Agents
-- **PlannerAgent**: Creates document outline
-- **ResearchAgent**: Conducts web research via Tavily
-- **WriterAgent**: Generates content with RAG
-- **EditorAgent**: Quality control and revisions
-- **QualityAgent**: Assesses content quality
-
-### Services
-- **LLMService**: Groq + OpenAI with fallback
-- **RAGService**: FAISS vector store + retrieval
-- **TavilyService**: Web research
-- **ExportService**: DOCX/PDF generation
-
-### LangGraph Workflow
-Stateful multi-agent orchestration with:
-- Requirements gathering
-- Research phase
-- Planning/outline
-- Section-by-section writing
-- User approvals at each step
-- Final document assembly
-
-## 📈 Monitoring
-
-- Logging: Loguru
-- Metrics: MLflow (optional)
-- WebSocket status in UI
-
-## 🔒 Security
-
-- API keys in environment variables
-- CORS configuration
-- Input validation
-- Rate limiting (production)
-
-## 📄 License
-
-MIT
-
-## 🤝 Contributing
-
-Pull requests welcome!
-
-## 📧 Support
-
-For issues, please open a GitHub issue.
+Katkılarınızı bekliyoruz! Lütfen bir "Pull Request" göndermeden önce mevcut sorunları (issues) kontrol edin veya yeni bir özellik önerisi için bir tartışma başlatın.

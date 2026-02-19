@@ -1,58 +1,59 @@
 """
 LangGraph State Management
-Defines the state structure for the document generation workflow
+Belge olustururkan state yapisini tanimlamak icin.
+State machine ana kalp
 """
 from typing import TypedDict, List, Dict, Optional, Literal
 from datetime import datetime
 
 
 class ResearchResult(TypedDict):
-    """Single research result"""
-    title: str
-    url: str
-    content: str
-    relevance_score: float
-    timestamp: datetime
+    """Tekli arama"""
+    title: str # kaynak basligi
+    url: str # kaynak url
+    content: str # kaynak icerik
+    relevance_score: float # alaka skoru
+    timestamp: datetime # ne zaman bulundu
 
 
 class OutlineSection(TypedDict):
-    """Section in document outline"""
-    section_id: str
+    """ Belgelerdeki Outline kısmı """
+    section_id: str # section_1 gibi uniq id
     title: str
     description: str
-    estimated_pages: int
-    subsections: List[str]
-    keywords: List[str]
+    estimated_pages: int # tahmini sayfa sayisi
+    subsections: List[str] # alt bolumler listei
+    keywords: List[str] # anahtar kelimeler
 
 
 class DocumentSection(TypedDict):
-    """Generated document section"""
+    """Uretilen documentin section kismi"""
     section_id: str
     title: str
-    content: str
+    content: str # yazilmis icerik
     word_count: int
-    sources: List[str]
-    quality_score: float
-    approved: bool
+    sources: List[Dict]
+    quality_score: float 
+    approved: bool # onaylandi mi ? Kullanıcı approved yapıyor mu ?
 
 
 class UserRequirements(TypedDict):
-    """User-provided requirements"""
+    """Kullanicidan aldigimiz requirements"""
     topic: str
     document_type: Optional[str]  # academic, business, technical
     target_audience: Optional[str]
     technical_level: Optional[str]  # beginner, intermediate, advanced
     target_pages: Optional[int]
     focus_areas: Optional[List[str]]
-    tone: Optional[str]  # formal, casual, technical
+    tone: Optional[str]  # formal, casual, technical gibi
     additional_notes: Optional[str]
 
 
 class AgentState(TypedDict):
     """
-    Main state for the document generation workflow
+    Dokuman uretimi icin Main state
     
-    This state is passed between all agents in the LangGraph
+    LangGraph'daki tum agentlar bu state'ten gecer. State Machine Mantigi
     """
     
     # Workflow Control
@@ -71,18 +72,18 @@ class AgentState(TypedDict):
     ]
     
     # User Interaction
-    user_requirements: UserRequirements
-    conversation_history: List[Dict[str, str]]
-    pending_user_approval: Optional[str]  # What needs approval
+    user_requirements: UserRequirements # Ne isteniyor
+    conversation_history: List[Dict[str, str]] # Tüm mesajlar, sohbetler ve dokumanlar
+    pending_user_approval: Optional[str] # Neyin onayı bekleniyor
     
     # Planning Phase
-    outline: Optional[List[OutlineSection]]
-    outline_approved: bool
+    outline: Optional[List[OutlineSection]] # Doküman taslağı
+    outline_approved: bool # Taslak onaylandı mı
     
     # Research Phase
-    research_queries: List[str]
-    research_results: List[ResearchResult]
-    knowledge_base_ready: bool
+    research_queries: List[str] # Yapılan arama sorguları
+    research_results: List[ResearchResult] # Yapılan arama sonuçları 
+    knowledge_base_ready: bool # Bilgi tabanı hazır mı
     
     # Writing Phase
     sections_to_write: List[str]  # Section IDs
@@ -113,7 +114,7 @@ class AgentState(TypedDict):
 
 
 def create_initial_state(topic: Optional[str] = None) -> AgentState:
-    """Create initial state for a new document generation workflow"""
+    """İlk asama bu fonksiyonla baslattim"""
     return AgentState(
         current_phase="gathering_requirements" if topic else "chat",
         user_requirements=UserRequirements(
@@ -178,9 +179,11 @@ def format_state_for_display(state: AgentState) -> Dict:
 
 
 def calculate_progress(state: AgentState) -> float:
-    """Calculate overall progress percentage"""
+    """progresslerin ortalama yuzdelikleri, agent state icin, tum asamalar icin onemli"""
     phase_weights = {
+        "chat": 0.0,
         "gathering_requirements": 0.05,
+        "requirements": 0.05, # Alias for gathering_requirements
         "planning": 0.10,
         "researching": 0.15,
         "outlining": 0.20,
@@ -193,11 +196,28 @@ def calculate_progress(state: AgentState) -> float:
     
     base_progress = phase_weights.get(state["current_phase"], 0)
     
-    # If in writing phase, add granular progress
+    # State specific progress adjustments
+    if state["current_phase"] in ["gathering_requirements", "requirements"]:
+        req = state.get("user_requirements", {})
+        filled = 0
+        total = 2 # doc_type, audience
+        if req.get("document_type"): filled += 1
+        if req.get("target_audience"): filled += 1
+        return 0.01 + (filled / total * 0.09) # 1% to 10%
+
+    if state["current_phase"] == "researching":
+        # Research queries progress
+        total_queries = len(state.get("research_queries", []))
+        results = len(state.get("research_results", []))
+        if total_queries > 0:
+            return 0.15 + (min(results, total_queries) / total_queries * 0.10) # 15% to 25%
+        return 0.15
+
+    # her state icin progress ekliyorum 
     if state["current_phase"] == "writing":
         if state["sections_to_write"]:
             sections_progress = len(state["completed_sections"]) / len(state["sections_to_write"])
-            return 0.20 + (sections_progress * 0.50)  # 20% + up to 50%
+            return 0.20 + (sections_progress * 0.50)  # 20% en fazla 50%
         return 0.20
     
     return base_progress

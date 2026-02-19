@@ -1,6 +1,6 @@
 """
 Research Agent
-Conducts web research using Tavily and populates RAG system
+Tavily da arama yapip rage eklemek icin
 """
 from typing import List, Dict
 from orchestrator.state import AgentState, ResearchResult
@@ -19,7 +19,7 @@ class ResearchAgent:
     
     def __init__(self):
         self.tavily = get_tavily_service()
-        self.rag = get_rag_service()
+        self.rag = get_rag_service() # vektör veritabanı
         self.llm = get_llm_service()
     
     async def conduct_research(self, state: AgentState) -> AgentState:
@@ -34,8 +34,8 @@ class ResearchAgent:
         """
         logger.info("Research Agent: Starting research")
         
-        # Generate research queries
-        queries = await self._generate_research_queries(state)
+        # arama sorgulari üretme
+        queries = await self.create_search_queries(state)
         state["research_queries"].extend(queries)
         
         logger.info(f"Generated {len(queries)} research queries")
@@ -49,20 +49,20 @@ class ResearchAgent:
             "timestamp": datetime.now().isoformat()
         })
         
-        # Conduct searches
+        # her query icin tavily de arama yapma 
         all_results = []
         for i, query in enumerate(queries, 1):
             try:
                 logger.info(f"Researching ({i}/{len(queries)}): {query}")
                 
-                # Search
+                # arama yapma aysnc
                 results = await self.tavily.search(
                     query=query,
                     max_results=5,
                     search_depth="advanced"
                 )
                 
-                # Convert to ResearchResult format
+                # ResearchResult formatina cevirme
                 for result in results:
                     all_results.append(ResearchResult(
                         title=result["title"],
@@ -74,20 +74,17 @@ class ResearchAgent:
                 
                 logger.success(f"Found {len(results)} results for: {query}")
                 
-                # Small delay to respect rate limits
+                # api rate limitler icin delay birakiyorum
                 await asyncio.sleep(0.5)
                 
             except Exception as e:
                 logger.error(f"Research failed for '{query}': {e}")
-                error_msg = f"⚠️ Research failed for '{query}': {str(e)}"
+                error_msg = f"Research failed for '{query}': {str(e)}"
                 state["errors"].append(error_msg)
-                
-                # Notify user about specific failure if desired, or just summarize later
-                # For now, let's just collect errors
         
-        # Check if we have ANY results
+        # hic sonuc yoksa hata firlat
         if not all_results:
-            error_msg = "❌ **Critical Error:** research failed completely. No sources found.\n"
+            error_msg = "Critical Error: research failed completely. No sources found.\n"
             error_msg += "Possible causes:\n"
             error_msg += "- Tavily API key is missing or invalid\n"
             error_msg += "- Network connectivity issues\n"
@@ -98,24 +95,22 @@ class ResearchAgent:
                 "content": error_msg,
                 "timestamp": datetime.now().isoformat()
             })
-            # We should probably stop here or return early, or let the planner try with zero info (likely hallucinate)
-            # Let's add a system message so user sees it.
+            # burada durmazsak return etmezsek halusinasyon goruyor.
             return state
         
-        # Add to state
         state["research_results"].extend(all_results)
         
-        # Add to RAG system
+        # RAG'e ekleme
         logger.info("Adding research results to RAG system")
-        await self._populate_rag(all_results)
+        await self.add_to_knowledge_base(all_results)
         state["knowledge_base_ready"] = True
         
-        # Update conversation
+        # Conversationi update
         state["conversation_history"].append({
             "role": "assistant",
-            "content": f"✅ Research completed!\n\n"
-                      f"**Total Sources Found:** {len(all_results)}\n"
-                      f"**Knowledge Base:** Ready\n\n"
+            "content": f" Research completed!\n\n"
+                      f"Total Sources Found: {len(all_results)}\n"
+                      f"Knowledge Base: Ready\n\n"
                       f"I've gathered comprehensive information from {len(all_results)} sources. "
                       f"Ready to create the document outline!",
             "timestamp": datetime.now().isoformat()
@@ -138,7 +133,7 @@ class ResearchAgent:
         
         return state
     
-    async def _generate_research_queries(self, state: AgentState) -> List[str]:
+    async def create_search_queries(self, state: AgentState) -> List[str]:
         """
         Generate targeted research queries based on outline
         
@@ -151,7 +146,7 @@ class ResearchAgent:
         req = state["user_requirements"]
         outline = state.get("outline", [])
         
-        # If outline exists, generate queries per section
+        # outline varsa her section icin query uret
         if outline:
             prompt = f"""Generate specific research queries for each section of this document outline.
 
@@ -169,7 +164,7 @@ Section 1 query
 Section 2 query
 ..."""
         else:
-            # Generate general queries
+            # genel arama queryleri uretmek icin
             prompt = f"""Generate comprehensive research queries for a document about:
 
 Topic: {req['topic']}
@@ -194,19 +189,19 @@ Output one query per line, no numbering or bullets."""
                 temperature=0.5
             )
             
-            # Parse queries (one per line)
+            # queryleri parse'lemek gerekiyor.
             queries = [
                 q.strip()
                 for q in response.split("\n")
                 if q.strip() and not q.strip().startswith("#")
             ]
             
-            # Limit to reasonable number
+            # Limit
             return queries[:10]
             
         except Exception as e:
             logger.error(f"Failed to generate research queries: {e}")
-            # Fallback to basic queries
+            # basic querylere fallbaack
             return [
                 req['topic'],
                 f"{req['topic']} overview",
@@ -214,7 +209,7 @@ Output one query per line, no numbering or bullets."""
                 f"{req['topic']} applications"
             ]
     
-    async def _populate_rag(self, results: List[ResearchResult]) -> None:
+    async def add_to_knowledge_base(self, results: List[ResearchResult]) -> None:
         """
         Add research results to RAG system
         
@@ -222,7 +217,7 @@ Output one query per line, no numbering or bullets."""
             results: Research results to add
         """
         try:
-            # Convert to format expected by RAG
+            # RAG in bekledigi formata cevirme
             formatted_results = [
                 {
                     "title": r["title"],
@@ -261,7 +256,7 @@ Output one query per line, no numbering or bullets."""
         
         topic = state["user_requirements"]["topic"]
         
-        # Generate specific queries
+        # ozel query uretmek icin
         queries = [
             f"{topic} {section_title}",
             f"{topic} {section_title} examples",
@@ -291,15 +286,13 @@ Output one query per line, no numbering or bullets."""
             except Exception as e:
                 logger.error(f"Deep dive search failed: {e}")
         
-        # Add to RAG
+        # rage ekleme
         if results:
-            await self._populate_rag(results)
+            await self.add_to_knowledge_base(results)
         
         logger.success(f"Deep dive found {len(results)} additional sources")
         return results
 
-
-# Singleton
 _research_agent: 'ResearchAgent' = None
 
 def get_research_agent() -> ResearchAgent:

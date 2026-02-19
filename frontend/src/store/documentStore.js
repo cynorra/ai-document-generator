@@ -6,6 +6,7 @@ export const useDocumentStore = create((set) => ({
   outline: [],
   phase: 'idle',
   progress: 0,
+  pendingApproval: null,
 
   setCurrentDocument: (doc) => set({ currentDocument: doc }),
 
@@ -22,6 +23,8 @@ export const useDocumentStore = create((set) => ({
   })),
 
   setOutline: (outline) => set({ outline }),
+  
+  setPendingApproval: (pendingApproval) => set({ pendingApproval }),
 
   setPhase: (phase) => set({ phase }),
 
@@ -32,6 +35,7 @@ export const useDocumentStore = create((set) => ({
     sections: [],
     outline: [],
     phase: 'idle',
-    progress: 0
+    progress: 0,
+    pendingApproval: null
   })
 }));

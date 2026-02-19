@@ -46,8 +46,12 @@ export default function ChatPanel({ messages, onSendMessage }) {
             <Bot className="w-5 h-5 text-indigo-600" />
             AI Assistant
           </h2>
-          <p className="text-xs text-gray-500 font-medium ml-7">
-            Active • 2 agents standby
+          <p className="text-xs text-green-600 font-medium ml-7 flex items-center gap-1.5">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+            </span>
+            Online
           </p>
         </div>
         <button className="p-2 hover:bg-gray-100 rounded-full transition-colors text-gray-400 hover:text-gray-600">
@@ -105,8 +109,8 @@ export default function ChatPanel({ messages, onSendMessage }) {
 
                 {/* Avatar */}
                 <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border shadow-sm ${msg.role === 'user'
-                    ? 'bg-white border-indigo-100 text-indigo-600'
-                    : 'bg-indigo-600 border-indigo-600 text-white'
+                  ? 'bg-white border-indigo-100 text-indigo-600'
+                  : 'bg-indigo-600 border-indigo-600 text-white'
                   }`}>
                   {msg.role === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
                 </div>
@@ -114,8 +118,8 @@ export default function ChatPanel({ messages, onSendMessage }) {
                 {/* Bubble */}
                 <div
                   className={`relative rounded-2xl px-5 py-3.5 shadow-sm text-sm leading-relaxed ${msg.role === 'user'
-                      ? 'bg-gradient-to-br from-indigo-600 to-indigo-700 text-white rounded-br-none'
-                      : 'bg-white border border-gray-100 text-gray-800 rounded-bl-none shadow-md shadow-gray-100/50'
+                    ? 'bg-gradient-to-br from-indigo-600 to-indigo-700 text-white rounded-br-none'
+                    : 'bg-white border border-gray-100 text-gray-800 rounded-bl-none shadow-md shadow-gray-100/50'
                     }`}
                 >
                   {msg.role === 'assistant' ? (

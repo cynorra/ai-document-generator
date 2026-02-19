@@ -1,6 +1,6 @@
 """
 Writer Agent
-Generates document content section by section using RAG
+Her bölümü RAG'dan aldigi kaynaklarla LLM ile destekleyerek yazar.
 """
 from typing import Dict, List, Optional
 from orchestrator.state import AgentState, DocumentSection
@@ -64,7 +64,7 @@ class WriterAgent:
         Returns:
             Updated state with written section
         """
-        # Find section in outline
+        # Outlinedan bu bolumun (yazilacak bolumun) bilgilerini al
         section_outline = next(
             (s for s in state["outline"] if s["section_id"] == section_id),
             None
@@ -80,44 +80,51 @@ class WriterAgent:
         state["current_phase"] = "writing"
         state["current_section"] = section_id
         
-        # Notify user
+        # Kullaniciyi bilgilendirme
         state["conversation_history"].append({
             "role": "assistant",
-            "content": f"✍️ Writing section: **{section_outline['title']}**\n\n"
+            "content": f" Writing section: **{section_outline['title']}**\n\n"
                       f"Target: ~{section_outline['estimated_pages']} pages",
             "timestamp": datetime.now().isoformat()
         })
         
-        # Retrieve relevant context from RAG
-        context_data = await self._get_context_for_section(section_outline)
+        # RAG'dan bu bolum icin kaynaklari al
+        context_data = await self.get_context_for_section(section_outline)
         
-        # Generate content
-        content = await self._generate_section_content(
+        # Dokumani uret
+        content = await self.create_section_content(
             state=state,
             section=section_outline,
             context=context_data["context"],
             sources=context_data["sources"]
         )
         
-        # Calculate word count (approx 500 words per page)
+        # ortalam 500 kelime her sayfa icin
         word_count = len(content.split())
         
-        # Create DocumentSection
+        # DocumentSection alani
         doc_section = DocumentSection(
             section_id=section_id,
             title=section_outline["title"],
             content=content,
             word_count=word_count,
-            sources=[s["url"] for s in context_data["sources"]],
-            quality_score=0.0,  # Will be assessed by QualityAgent
+            sources=[
+                {
+                    "number": s.get("number"),
+                    "title": s.get("title", "Unknown Source"),
+                    "url": s.get("url", "")
+                } 
+                for s in context_data["sources"]
+            ],
+            quality_score=0.0,  # Quality Agent gelistirirsem content kalitesi icin suanlik temp
             approved=False
         )
         
-        # Add or update in state
-        # Check if section already exists to prevent duplicates
+        # ekleme veya update
+        # section varsa duplicate olmamasi icin update
         existing_idx = -1
         for i, s in enumerate(state["completed_sections"]):
-            # Handle potentially different types (dict vs object)
+            # burasi ai, dict veya object olabilir diye kontrol ediyor
             s_id = s.get("section_id") if isinstance(s, dict) else s.section_id
             if s_id == section_id:
                 existing_idx = i
@@ -128,15 +135,15 @@ class WriterAgent:
         else:
             state["completed_sections"].append(doc_section)
         
-        # Remove from pending
+        # pendingden kaldir
         if section_id in state["sections_to_write"]:
             state["sections_to_write"].remove(section_id)
         
-        # Prepare for user approval
+        # onay icin hazirla
         state["pending_user_approval"] = f"section_{section_id}"
         
-        # Format for display
-        display_content = self._format_section_for_display(
+        # display icin format
+        display_content = self.format_section_display(
             doc_section,
             context_data["sources"]
         )
@@ -162,7 +169,7 @@ class WriterAgent:
         
         return state
     
-    async def _get_context_for_section(self, section: Dict) -> Dict:
+    async def get_context_for_section(self, section: Dict) -> Dict:
         """
         Retrieve relevant context for section from RAG
         
@@ -172,7 +179,7 @@ class WriterAgent:
         Returns:
             Dict with context and sources
         """
-        # Build comprehensive query
+        # query olusturma
         query_parts = [
             section["title"],
             section["description"],
@@ -180,7 +187,7 @@ class WriterAgent:
         ]
         query = " ".join(query_parts)
         
-        # Retrieve from RAG
+        # ragden dondur
         context_data = await self.rag.get_context_for_query(
             query=query,
             top_k=10,  # More context for writing
@@ -191,7 +198,7 @@ class WriterAgent:
         
         return context_data
     
-    async def _generate_section_content(
+    async def create_section_content(
         self,
         state: AgentState,
         section: Dict,
@@ -212,14 +219,30 @@ class WriterAgent:
         """
         req = state["user_requirements"]
         
-        # Select system prompt based on document type
+        # Prevent repetition: Get titles of previously completed sections
+        completed_titles = []
+        for s in state.get("completed_sections", []):
+            t = None
+            if isinstance(s, dict):
+                t = s.get("title")
+            else:
+                t = getattr(s, "title", None)
+            
+            if t and t != section["title"]:
+                completed_titles.append(t)
+        
+        previous_context = ""
+        if completed_titles:
+            previous_context = "\nPREVIOUSLY WRITTEN SECTIONS (Do NOT repeat content from these):\n" + "\n".join([f"- {str(t)}" for t in completed_titles])
+        
+        # dokuman tipine gore prompt secme
         doc_type = req.get("document_type", "default")
         system_prompt = self.system_prompts.get(doc_type, self.system_prompts["default"])
         
-        # Calculate target word count (approx 500 words per page)
+        # ortalam 500 kelime sayfa icin
         target_words = section["estimated_pages"] * 500
         
-        # Build generation prompt
+        # gen promptu
         prompt = f"""Write a comprehensive section for a document about: {req['topic']}
 
 SECTION DETAILS:
@@ -235,13 +258,19 @@ Tone: {req.get('tone', 'professional')}
 
 RESEARCH CONTEXT:
 {context}
+{previous_context}
 
 INSTRUCTIONS:
-1. Write a complete, standalone section
+1. Write a complete, standalone section (avoid repeating details from PREVIOUSLY WRITTEN SECTIONS)
 2. Include all subsections mentioned
 3. Use information from the research context
-4. Cite sources strictly using `[i]` format (e.g., `[1]`, `[2]`) corresponding to the numbers in the RESEARCH CONTEXT
-5. Maintain consistent tone and style
+4. Cite sources strictly using IEEE format (e.g., [1], [2]) corresponding to the index numbers in the RESEARCH CONTEXT.
+   - CORRECT: "The study shows [1]." or "As shown in [1], results vary."
+   - INCORRECT: "As Source [1] notes", "As [Source 1] notes", "Ref [1]", "According to Source 1".
+   - NEVER use the word "Source" before the bracket or inside the bracket.
+   - Treat the citation marker [x] as a noun if necessary (e.g. "As [1] demonstrates..."), but prefer placing it at the end of the sentence.
+5. Do NOT include the "References" or "Sources" list at the end of the section content. Only the text.
+6. Maintain consistent tone and style
 6. Use markdown formatting (headers, lists, bold, etc.)
 7. Include examples and explanations
 8. Aim for {target_words} words
@@ -249,7 +278,6 @@ INSTRUCTIONS:
 Write the section now. Start with the section title as ## Header."""
 
         try:
-            # Generate content
             content = await self.llm.chat(
                 messages=[{"role": "user", "content": prompt}],
                 system_prompt=system_prompt,
@@ -257,35 +285,40 @@ Write the section now. Start with the section title as ## Header."""
                 max_tokens=4096
             )
             
-            # Add sources section
-            if sources:
-                content += "\n\n### References for this section\n\n"
-                for i, source in enumerate(sources[:10], 1):
-                    content += f"{i}. [{source['title']}]({source['url']})\n"
-            
+            # kaynaklar meta verilerde saklanir, content textine eklenmez
             return content
             
         except Exception as e:
             logger.error(f"Content generation failed: {e}")
             raise
     
-    def _format_section_for_display(
+    def format_section_display(
         self,
         section: DocumentSection,
         sources: List[Dict]
     ) -> str:
         """Format section for chat display"""
         
-        output = f"✅ **Section Completed: {section['title']}**\n\n"
-        output += f"📊 **Stats:**\n"
+        output = f"Section Completed: {section['title']}**\n\n"
+        output += f" Stats:\n"
         output += f"- Word Count: {section['word_count']}\n"
-        output += f"- Sources Used: {len(sources)}\n\n"
+        output += f"- Sources Used: {len(sources)}\n"
+        
+        if sources:
+            output += "\n**Sources:**\n"
+            for s in sources:
+                num = s.get("number", "?")
+                title = s.get("title", "Unknown")
+                url = s.get("url", "#")
+                output += f"[{num}] [{title}]({url})\n"
+        
+        output += "\n"
         output += f"**Preview:**\n\n"
         
-        # Show first 500 characters
-        preview = section['content'][:500]
-        if len(section['content']) > 500:
-            preview += "...\n\n*(Full section available in editor)*"
+        # ilk 200 karakteri goster
+        preview = section['content'][:200]
+        if len(section['content']) > 200:
+             preview += "...\n\n*(Full section available in document view)*"
         
         output += preview + "\n\n"
         output += "**Please review the section in the editor.**\n\n"
@@ -314,7 +347,7 @@ Write the section now. Start with the section title as ## Header."""
         """
         logger.info(f"Revising section {section_id}: {feedback[:100]}")
         
-        # Find section
+        # bolumu bul
         section_idx = next(
             (i for i, s in enumerate(state["completed_sections"])
              if s["section_id"] == section_id),
@@ -327,13 +360,13 @@ Write the section now. Start with the section title as ## Header."""
         
         current_section = state["completed_sections"][section_idx]
         
-        # Get fresh context
+        # guncel context al
         section_outline = next(
             s for s in state["outline"] if s["section_id"] == section_id
         )
-        context_data = await self._get_context_for_section(section_outline)
+        context_data = await self.get_context_for_section(section_outline)
         
-        # Revision prompt
+        # duzeltme promptu
         prompt = f"""Revise this section based on user feedback.
 
 CURRENT SECTION:
@@ -346,6 +379,7 @@ RESEARCH CONTEXT:
 {context_data['context']}
 
 Revise the section to address the feedback while maintaining quality and using the research context.
+Ensure strict IEEE citation format (e.g. [1], [2]) and remove any "Source [x]" phrasing.
 Keep the same approximate length and structure.
 
 Output the COMPLETE revised section."""
@@ -362,7 +396,7 @@ Output the COMPLETE revised section."""
                 max_tokens=4096
             )
             
-            # Update section
+            # duzeltilen bolumu kaydet
             word_count = len(revised_content.split())
             
             revised_section = DocumentSection(
@@ -381,7 +415,7 @@ Output the COMPLETE revised section."""
             
             state["conversation_history"].append({
                 "role": "assistant",
-                "content": f"✏️ Section revised!\n\n{self._format_section_for_display(revised_section, context_data['sources'])}",
+                "content": f"Section revised!\n\n{self.format_section_display(revised_section, context_data['sources'])}",
                 "timestamp": datetime.now().isoformat()
             })
             
@@ -393,8 +427,6 @@ Output the COMPLETE revised section."""
             state["errors"].append(f"Section revision failed: {str(e)}")
             return state
 
-
-# Singleton
 _writer_agent: 'WriterAgent' = None
 
 def get_writer_agent() -> WriterAgent:

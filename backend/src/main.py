@@ -1,14 +1,10 @@
-"""
-FastAPI Main Application
-"""
 import os
 import sys
 
-# Windows DLL hell fix: import faiss/numpy first
+# Windows DLL hell fix: import faiss/numpy first - burada hata verdi faiss ve numpy importlayamiyordu.
 try:
     import numpy
     import faiss
-    print("Pre-imported FAISS and NumPy successfully")
 except ImportError as e:
     print(f"Failed to pre-import FAISS/NumPy: {e}")
 
@@ -27,8 +23,6 @@ import asyncio
 import json
 from datetime import datetime
 
-
-# Pydantic models
 class StartDocumentRequest(BaseModel):
     topic: str
     document_type: Optional[str] = None
@@ -41,15 +35,12 @@ class UserMessage(BaseModel):
     message: str
     session_id: str
 
-
-# Create app
 app = FastAPI(
     title="AI Document Generator",
-    description="Enterprise-grade document generation with LangGraph",
+    description="Enterprise seviyesinde AI dokuman olusturma uygulaması - LangGraph ile",
     version="1.0.0"
 )
 
-# CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -68,17 +59,17 @@ async def startup_event():
 from services.db_service import get_db_service
 from services.llm_service import get_llm_service
 
-# Session storage
-# We use a memory cache (active_sessions) backed by SQLite (DatabaseService)
+# sessionlar
+# Ramde once eger ramde yok DB'den bakiyoruz
 active_sessions: Dict[str, AgentState] = {}
 active_websockets: Dict[str, WebSocket] = {}
 
 def get_session(session_id: str) -> Optional[AgentState]:
-    """Get session from cache or DB"""
+    """DB ya da cache(RAM) sesison alma"""
     if session_id in active_sessions:
         return active_sessions[session_id]
     
-    # Try loading from DB
+    # DB den
     state = get_db_service().load_session(session_id)
     if state:
         active_sessions[session_id] = state
@@ -86,9 +77,9 @@ def get_session(session_id: str) -> Optional[AgentState]:
     return None
 
 def save_session(session_id: str, state: AgentState):
-    """Save session to cache and DB"""
+    """sessionlari kaydet DB veya RAM"""
     active_sessions[session_id] = state
-    # Fire and forget save (could be async in real prod, but SQLite is fast enough for single user)
+    # DB kaydet - async yapilabilir ama su anlik boyle kalsin
     get_db_service().save_session(session_id, state)
 
 
@@ -109,7 +100,6 @@ async def health():
 
 @app.websocket("/ws/{session_id}")
 async def websocket_endpoint(websocket: WebSocket, session_id: str):
-    """WebSocket for real-time communication"""
     logger.info(f"WebSocket Connect Attempt: {session_id}")
     await websocket.accept()
     active_websockets[session_id] = websocket
@@ -117,11 +107,11 @@ async def websocket_endpoint(websocket: WebSocket, session_id: str):
     
     try:
         while True:
-            # Receive message
+            # Mesaj al
             data = await websocket.receive_text()
             message_data = json.loads(data)
             
-            # Process message
+            # Mesajı işle
             await handle_user_message(session_id, message_data, websocket)
             
     except WebSocketDisconnect:
@@ -135,22 +125,22 @@ async def handle_user_message(
     message_data: Dict,
     websocket: WebSocket
 ):
-    """Handle incoming user message"""
+    """Gelen mesajı işler"""
     message_type = message_data.get("type")
     content = message_data.get("content")
     
     logger.info(f"Message from {session_id}: {message_type}")
     
-    # Get or create session state
+    # Session state varsa al yoksa create
     state = get_session(session_id)
     
     if not state:
         if message_type == "start":
-            # Create new document session
+            # yeni dokuman icin session
             topic = content.get("topic")
             state = create_initial_state(topic)
             
-            # Update requirements
+            # Dokumanin gereksinimlerini updatele
             state["user_requirements"].update({
                 "document_type": content.get("document_type"),
                 "target_audience": content.get("target_audience"),
@@ -160,23 +150,23 @@ async def handle_user_message(
             
             save_session(session_id, state)
             
-            # Send acknowledgment
+            # bilgi onay gonder
             await websocket.send_json({
                 "type": "session_started",
                 "session_id": session_id,
                 "topic": topic
             })
             
-            # Start workflow
+            # workflow baslat
             asyncio.create_task(run_workflow(session_id, websocket))
         elif message_type == "get_state":
-            # Just ignore if no session exists, frontend treats as new
+            # session yoksa ignorela
             return
         elif message_type == "user_message":
-            # Implicit new session (Chat Mode)
+            # Yeni session chat modu  
             state = create_initial_state(topic=None)
             save_session(session_id, state)
-            # Proceed to process message
+            # mesaji isle
         else:
             await websocket.send_json({
                 "type": "error",
@@ -186,7 +176,7 @@ async def handle_user_message(
     
     state = active_sessions[session_id]
     
-    # Handle different message types
+    # baska mesaj tiplerini isle
     if message_type == "get_state":
         await send_state_update(session_id, websocket)
         return
@@ -194,6 +184,7 @@ async def handle_user_message(
     if message_type == "update_title":
         new_title = content.get("title")
         if new_title:
+            logger.info(f"Renaming session {session_id} to '{new_title}' via WebSocket")
             state["user_requirements"]["topic"] = new_title
             save_session(session_id, state)
             await send_state_update(session_id, websocket)
@@ -210,7 +201,7 @@ async def handle_user_message(
                     section["content"] = new_content
                 if new_title:
                     section["title"] = new_title
-                # Recalculate word count if content changed
+                # content degistiyse word countu tekrar hesapla
                 if new_content:
                      section["word_count"] = len(new_content.split())
                 break
@@ -225,9 +216,9 @@ async def handle_user_message(
              s for s in state.get("completed_sections", []) 
              if s["section_id"] != section_id
          ]
-         # Also remove from outline if present
+         # outline icindende sil
          state["outline"] = [
-             s for s in state.get("outline", [])
+             s for s in state.get("outline", []) # def [] donuyor
              if s["section_id"] != section_id
          ]
          save_session(session_id, state)
@@ -236,80 +227,140 @@ async def handle_user_message(
 
     if message_type == "reorder_section":
         section_id = content.get("section_id")
-        direction = content.get("direction")  # "up" or "down"
+        direction = content.get("direction")  # "up" veya "down"
         
         sections = state.get("completed_sections", [])
+        # next le iterator (enumerate) ile index dondururse seciyoruz da secemiyorsak def -1 dondurmeye yariyor
         idx = next((i for i, s in enumerate(sections) if s["section_id"] == section_id), -1)
         
         if idx != -1:
             new_idx = idx - 1 if direction == "up" else idx + 1
             if 0 <= new_idx < len(sections):
-                # Swap in completed_sections
+                # completed_sections icinde yer degistir
                 sections[idx], sections[new_idx] = sections[new_idx], sections[idx]
                 state["completed_sections"] = sections
                 
-                # Swap in outline (if applicable)
+                # outline icindede yer degistir (varsa)
                 outline = state.get("outline", [])
                 o_idx = next((i for i, s in enumerate(outline) if s["section_id"] == section_id), -1)
-                # Note: Outline might not match completed_sections 1:1 if some are not done, 
-                # but usually they are consistent. We'll try to swap in outline too.
+                # Not: Bazı bölümler tamamlanmamışsa, ana hatlar completed_sections ile birebir eşleşmeyebilir burası onun icin.
+                # Ama genellikle tutarlılar. Anahatlarda da değişiklik yapmayı deneyeceğiz.
                 if o_idx != -1:
-                    # Find the neighbor in outline processing
-                    # This is tricky if outline has more items than completed. 
-                    # Simplified assumption: if reordering completed sections, user expects them reordered.
-                    # We will just reorder the outline based on the new completed_sections order 
-                    # OR we try to find the specific neighbor in outline.
+                    # bu kisim benzer icerik uretmemesi icin
+                    # outline icinde komsu bulmaya calis
+                    # bu kisim biraz karisik ama genelde tutarlilar 
+                    # basitleştirilmiş varsayım: tamamlanan bölümleri yeniden sıralarsak, kullanıcı sıralı olmasını bekler.
+                    # biz sadece outline icinde komsu bulmaya calisiyoruz
                     
-                    # Better approach: Reorder outline to match completed_sections order for those that exist
-                    # But simpler for now: just swap likely neighbor in outline if it exists
+                    # en iyi yontem: bu kismi duzeltmek icin 
+                    # Şimdilik daha basit bir çözüm: Eğer varsa, ana hat üzerindeki muhtemel komşuyu değiştirmeniz yeterli.
+
                     o_new_idx = o_idx - 1 if direction == "up" else o_idx + 1
                     if 0 <= o_new_idx < len(outline):
                          outline[idx], outline[new_idx] = outline[new_idx], outline[idx]
                          state["outline"] = outline
-                
-                # Save and Update
+            
                 save_session(session_id, state)
                 await send_state_update(session_id, websocket)
         return
 
+    if message_type == "approve_section":
+        section_id = content.get("section_id")
+        print(f"DEBUG: Received manual approval for section: {section_id}")
+        logger.info(f"Received manual approval for section: {section_id}")
+        
+        # Section'i approvele
+        completed_sections = state.get("completed_sections", [])
+        
+        for i, section in enumerate(completed_sections):
+            # dict ve object tiplerini handle et
+            s_id = section.get("section_id") if isinstance(section, dict) else getattr(section, "section_id", None)
+            
+            logger.info(f"Checking section {i}: {s_id} against {section_id}")
+            
+            if str(s_id) == str(section_id): # string karsilastirma
+                if isinstance(section, dict):
+                    completed_sections[i]["approved"] = True
+                else:
+                    setattr(completed_sections[i], "approved", True)
+                
+                section_found = True
+                logger.info(f"Section {section_id} marked as approved at index {i}.")
+                break
+        
+        if not section_found:
+             logger.warning(f"Section {section_id} not found in completed_sections: {[s.get('section_id') for s in completed_sections]}")
+
+        # 2. Bunun beklediğimiz section olup olmadığını kontrol etmek icin - user reqe gore yani, karsiliyor mu
+        current_pending = state.get("pending_user_approval")
+        if current_pending == f"section_{section_id}":
+            state["pending_user_approval"] = None
+            logger.info("Resuming workflow from manual approval...")
+            asyncio.create_task(run_workflow(session_id, websocket))
+            
+        save_session(session_id, state)
+        await send_state_update(session_id, websocket)
+        return
+
     if message_type == "user_message":
-        # User chat message
         state["conversation_history"].append({
             "role": "user",
             "content": content,
             "timestamp": datetime.now().isoformat()
         })
         
-        # Check for approvals
+        # approvals icin check
         if state["current_phase"] == "chat":
             await process_chat_turn(session_id, state, websocket)
             return
 
-        # Check for approvals (Only if NOT in chat phase)
-        if "approve" in content.lower() or "yes" in content.lower():
-            if state["pending_user_approval"] == "outline":
-                state["outline_approved"] = True
-                state["pending_user_approval"] = None
-                asyncio.create_task(run_workflow(session_id, websocket))
-            elif "section" in state.get("pending_user_approval", ""):
-                # Approve current section
-                section_id = state["pending_user_approval"].replace("section_", "")
-                for section in state["completed_sections"]:
-                    if section["section_id"] == section_id:
-                        section["approved"] = True
-                state["pending_user_approval"] = None
-                asyncio.create_task(run_workflow(session_id, websocket))
+        # Onayların kontrolü (sohbet aşamasında değilse)
+        pending = state.get("pending_user_approval")
         
-        # Also continue workflow if we provided missing requirements
-        # Also continue workflow if we provided missing requirements
-        elif state["pending_user_approval"] == "requirements":
-             asyncio.create_task(run_workflow(session_id, websocket))
+        if pending:
+            # Kullanıcıdan bir cevap geldi, bunu isleyelim
+            # Once geri bildirim
+            await websocket.send_json({"type": "thought_stream", "content": "Processing your input..."})
+            await websocket.send_json({"type": "thought_stream_end"})
+            
+            # 1. Onay kelimeleri kontrolü
+            if "approve" in content.lower() or "yes" in content.lower():
+                if pending == "outline":
+                    state["outline_approved"] = True
+                    state["pending_user_approval"] = None
+                    save_session(session_id, state)
+                    await send_state_update(session_id, websocket)
+                    asyncio.create_task(run_workflow(session_id, websocket))
+                    return
+                elif pending.startswith("section_"):
+                    section_id = pending.replace("section_", "")
+                    completed_sections = state.get("completed_sections", [])
+                    for section in completed_sections:
+                        # Handle dict vs object
+                        s_id = section.get("section_id") if isinstance(section, dict) else getattr(section, "section_id", None)
+                        if str(s_id) == str(section_id):
+                            if isinstance(section, dict):
+                                section["approved"] = True
+                            else:
+                                setattr(section, "approved", True)
+                            break
+                    
+                    state["pending_user_approval"] = None
+                    save_session(session_id, state)
+                    await send_state_update(session_id, websocket)
+                    asyncio.create_task(run_workflow(session_id, websocket))
+                    return
+            
+            # 2. Onay degilse bile (örn: gereksinim detayi, revizyon istegi) Workflow'a gonder
+            # Workflow (Agentlar) bu mesaji son user_message'dan alip yorumlayacaktir.
+            logger.info(f"Received input during pending '{pending}'. Triggering workflow to handle it.")
+            asyncio.create_task(run_workflow(session_id, websocket))
         
         else:
-             # User is chatting during workflow (e.g. asking a question, not approving yet)
+             # Bekleyen bir onay yok. Side chat (sohbet)
              await process_workflow_side_chat(session_id, state, websocket)
         
-        # Send state update
+        # state i guncelle
         await send_state_update(session_id, websocket)
 
 
@@ -318,7 +369,7 @@ async def handle_user_message(
 
 
 async def analyze_intent(message: str, history: List[Dict]) -> Optional[str]:
-    """Analyze if user wants to create a document. Returns topic if yes, else None."""
+    """Kullanıcının belge oluşturmak isteyip istemediğini analiz edin. Eğer istiyorsa konu başlığını, aksi takdirde boş değer döndürür"""
     llm = get_llm_service()
     
     prompt = f"""Analyze the user's intent. 
@@ -334,7 +385,7 @@ async def analyze_intent(message: str, history: List[Dict]) -> Optional[str]:
     
     try:
         response = await llm.chat(
-            messages=history[-10:] + [{"role": "user", "content": prompt}], # Limit history
+            messages=history[-5:] + [{"role": "user", "content": prompt}], # Limit history further to 5
             use_fast_model=True,
             temperature=0.0
         )
@@ -351,13 +402,12 @@ async def analyze_intent(message: str, history: List[Dict]) -> Optional[str]:
 
 
 async def process_workflow_side_chat(session_id: str, state: AgentState, websocket: WebSocket):
-    """Handle chat messages that occur DURING a workflow phase (side conversation)"""
+    """İş akışı aşaması SIRASINDA gerçekleşen sohbet mesajlarını (side chat, chatleşme değil) ele alın."""
     llm = get_llm_service()
     
     current_phase = state.get("current_phase", "unknown")
     pending = state.get("pending_user_approval")
     
-    # System prompt to be helpful but remind user of the current task
     system_prompt = f"""You are an intelligent AI writing assistant working on a document.
     Current Phase: {current_phase}
     Pending Action: {pending if pending else "None"}
@@ -375,7 +425,7 @@ async def process_workflow_side_chat(session_id: str, state: AgentState, websock
     full_response = ""
     try:
         async for chunk in llm.chat_stream(
-            messages=state["conversation_history"][-10:],  # Limit context to avoid 413
+            messages=state["conversation_history"][-5:],  # Limit context to avoid 413 / Token limits
             system_prompt=system_prompt,
             use_fast_model=True
         ):
@@ -384,7 +434,6 @@ async def process_workflow_side_chat(session_id: str, state: AgentState, websock
             
         await websocket.send_json({"type": "thought_stream_end"})
         
-        # Add to history
         state["conversation_history"].append({
             "role": "assistant",
             "content": full_response,
@@ -401,21 +450,21 @@ async def process_workflow_side_chat(session_id: str, state: AgentState, websock
 
 
 async def process_chat_turn(session_id: str, state: AgentState, websocket: WebSocket):
-    """Handle normal chat interaction"""
+    """Normal sohbet etkileşimini ele alir."""
     llm = get_llm_service()
     
     last_message = state["conversation_history"][-1]["content"]
     
-    # 1. Analyze Intent
+    # 1. Intent analizi
     topic = await analyze_intent(last_message, state["conversation_history"][:-1])
     
     if topic:
-        # Transition to document generation
+        # Belge olusturma asamasina gec
         state["user_requirements"]["topic"] = topic
         state["current_phase"] = "gathering_requirements"
         save_session(session_id, state)
         
-        # Notify user (streaming a thought)
+        # Kullaniciyi bilgilendirme 
         initial_msg = f"I see you'd like to create a document about '{topic}'. Let's get started!"
         await websocket.send_json({"type": "thought_stream", "content": initial_msg})
         await websocket.send_json({"type": "thought_stream_end"})
@@ -426,7 +475,7 @@ async def process_chat_turn(session_id: str, state: AgentState, websocket: WebSo
             "timestamp": datetime.now().isoformat()
         })
         
-        # Trigger workflow
+        # workflow triggerla
         await send_state_update(session_id, websocket)
         await asyncio.create_task(run_workflow(session_id, websocket))
         return
@@ -444,7 +493,7 @@ async def process_chat_turn(session_id: str, state: AgentState, websocket: WebSo
     
     try:
         async for chunk in llm.chat_stream(
-            messages=state["conversation_history"][-10:], # Limit context
+            messages=state["conversation_history"][-5:], # Limit context
             system_prompt=system_prompt,
             use_fast_model=True
         ):
@@ -453,7 +502,6 @@ async def process_chat_turn(session_id: str, state: AgentState, websocket: WebSo
             
         await websocket.send_json({"type": "thought_stream_end"})
         
-        # Add to history
         state["conversation_history"].append({
             "role": "assistant",
             "content": full_response,
@@ -471,7 +519,7 @@ async def process_chat_turn(session_id: str, state: AgentState, websocket: WebSo
 
 
 async def run_workflow(session_id: str, websocket: WebSocket):
-    """Run the LangGraph workflow"""
+    """LangGraph workflow calistir"""
     orchestrator = get_orchestrator()
     state = get_session(session_id)
     if not state:
@@ -482,11 +530,11 @@ async def run_workflow(session_id: str, websocket: WebSocket):
         logger.info(f"STARTING workflow for {session_id}")
         logger.info(f"Current State: {state.keys()}")
         
-        # Stream the graph execution
-        # We use astream to get updates from each node
+        # Her düğümden gelen güncellemeleri almak için astream kullanıyoruz.
+        # Grafı event'lerle çalıştırıyoruz.
         step_count = 0
         async for event in orchestrator.compiled_graph.astream_events(state, version="v2"):
-            # Stream partial updates (thoughts)
+            # TİP 1: LLM token üretiyor
             if event["event"] == "on_chat_model_stream":
                 if "data" in event and "chunk" in event["data"] and hasattr(event["data"]["chunk"], "content"):
                      content = event["data"]["chunk"].content
@@ -497,29 +545,58 @@ async def run_workflow(session_id: str, websocket: WebSocket):
                                 "content": content
                             })
                         except Exception:
-                            pass # WebSocket might be closed
+                            pass # WebSocket kapanir Her token'ı gerçek zamanlı frontend'e ilet
 
-            # Handle state updates (when nodes finish)
+            # TİP 1.5: Node başladı (Status update)
+            if event["event"] == "on_chain_start":
+                name = event.get("name")
+                if name and name in ["gather_requirements", "research", "plan", "write_sections", "finalize"]:
+                     node_messages = {
+                        "gather_requirements": "🤔 Analyzing requirements...",
+                        "research": "🌐 Starting comprehensive research...",
+                        "plan": "📝 Designing document structure...",
+                        "write_sections": "✍️ Writing content...",
+                        "finalize": "� Finalizing document..."
+                    }
+                     msg = node_messages.get(name, f"Processing: {name}...")
+                     
+                     # Thought stream olarak gonder
+                     await websocket.send_json({"type": "thought_stream", "content": f"\n> *{msg}*\n"})
+                     await websocket.send_json({"type": "thought_stream_end"})
+
+            # TİP 1.8: Tool kullanımı (Özellikle Research için kritik)
+            if event["event"] == "on_tool_start":
+                tool_name = event.get("name")
+                if tool_name and "tavily" in tool_name.lower():
+                     # Tavily aramasi basladi
+                     await websocket.send_json({"type": "thought_stream", "content": "   - 🔍 Searching web sources...\n"})
+            
+            if event["event"] == "on_tool_end":
+                tool_name = event.get("name")
+                if tool_name and "tavily" in tool_name.lower():
+                     await websocket.send_json({"type": "thought_stream", "content": "   - ✅ Source found.\n"})
+
+
+            # TİP 2: Bir node tamamlandı
             if event["event"] == "on_chain_end":
-                 # Check if it's a node finishing
                  if "data" in event and "output" in event["data"]:
                      output = event["data"]["output"]
                      
-                     # Validate if it's a state update (AgentState has user_requirements)
+                     # Bu gerçek bir state güncellemesi mi?
                      if isinstance(output, dict) and "user_requirements" in output:
                         step_count += 1
                         logger.info(f"Graph Node Finished: {event.get('name')}")
                         
-                        # Valid state update
+                        # state updateyse kaydet
                         save_session(session_id, output)
                         state = output
                         
-                        # Signal end of thought stream
+                        # though stream sonunda
                         await websocket.send_json({"type": "thought_stream_end"})
                         
                         await send_state_update(session_id, websocket)
                         
-                        # Check specific node completions for control flow
+                        # wait_for_approval node'una ulaştıysa dur
                         node_name = event.get("name")
                         if node_name == "wait_for_approval":
                             logger.info(f"Workflow paused for approval: {state.get('pending_user_approval')}")
@@ -542,7 +619,7 @@ async def run_workflow(session_id: str, websocket: WebSocket):
 from orchestrator.state import format_state_for_display
 
 async def send_state_update(session_id: str, websocket: WebSocket):
-    """Send state update to client"""
+    """Frontend'e state gönder"""
     state = get_session(session_id)
     if not state:
         return
@@ -558,8 +635,8 @@ async def send_state_update(session_id: str, websocket: WebSocket):
 
 @app.get("/export/{session_id}/{format}")
 async def export_document(session_id: str, format: str):
-    """Export document in specified format"""
-    # Import locally to avoid circular dependencies if any
+    """Export islemleri"""
+    # Olası döngüsel bağımlılıkları önlemek için importu fonk icinde local aldim. burada hata veriyordu importta onun cozumu icin
     from services.export_service import get_export_service
     
     state = get_session(session_id)
@@ -570,7 +647,6 @@ async def export_document(session_id: str, format: str):
     filename = f"document_{session_id}.{format}"
     
     if format == "docx":
-        # Generate on demand
         filepath = exporter.export_to_docx(
             state.get("completed_sections", []),
             state.get("user_requirements", {}),
@@ -578,7 +654,6 @@ async def export_document(session_id: str, format: str):
         )
         return FileResponse(filepath, filename=f"Document_{session_id}.docx", media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
     elif format == "pdf":
-        # Generate on demand
         filepath = exporter.export_to_pdf(
             state.get("completed_sections", []),
             state.get("user_requirements", {}),
@@ -589,7 +664,7 @@ async def export_document(session_id: str, format: str):
         raise HTTPException(status_code=400, detail="Invalid format")
 
 
-# --- Session Management Endpoints ---
+# SESSION ENDPOINTLERI
 
 @app.get("/sessions")
 async def list_sessions():
@@ -598,12 +673,12 @@ async def list_sessions():
     return {"sessions": sessions}
 
 @app.delete("/sessions/{session_id}")
+# Oturumu siler (RAM + DB + WebSocket)
 async def delete_session(session_id: str):
-    """Delete a session"""
     if session_id in active_sessions:
         del active_sessions[session_id]
         
-    # Also disconnect websocket if active
+    # acik baglanti varsa websocket baglantisini da kapat delete ederken
     if session_id in active_websockets:
         await active_websockets[session_id].close()
         del active_websockets[session_id]
@@ -611,12 +686,30 @@ async def delete_session(session_id: str):
     get_db_service().delete_session(session_id)
     return {"status": "deleted", "session_id": session_id}
 
+class RenameSessionRequest(BaseModel):
+    topic: str
+
+@app.put("/sessions/{session_id}/rename")
+async def rename_session(session_id: str, req: RenameSessionRequest):
+    state = get_session(session_id)
+    if not state:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    state["user_requirements"]["topic"] = req.topic
+    save_session(session_id, state)
+    
+    # Oturum aktifse state update
+    if session_id in active_websockets:
+        await send_state_update(session_id, active_websockets[session_id])
+    
+    return {"status": "updated", "session_id": session_id, "topic": req.topic}
+
 class CreateSessionRequest(BaseModel):
     topic: Optional[str] = None
 
 @app.post("/sessions/new")
 async def create_new_session_endpoint(req: CreateSessionRequest):
-    """Create a new session explicitly"""
+    """yeni oturum"""
     new_id = f"session_{int(datetime.now().timestamp() * 1000)}"
     topic = req.topic or "New Document"
     

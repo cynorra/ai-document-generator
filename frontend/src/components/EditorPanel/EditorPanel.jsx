@@ -3,7 +3,18 @@ import { Download, FileText, LayoutTemplate, PenTool, CheckCircle2, AlertCircle,
 import ReactMarkdown from 'react-markdown';
 import { motion, AnimatePresence } from 'framer-motion';
 
-export default function EditorPanel({ sections, document: docData, sessionId: propSessionId, onUpdateTitle, onUpdateSection, onDeleteSection, onReorderSection }) {
+export default function EditorPanel({
+  sections,
+  document: docData,
+  sessionId: propSessionId,
+  onUpdateTitle,
+  onUpdateSection,
+  onDeleteSection,
+  onReorderSection,
+  pendingApproval,
+  onApprove,
+  onApproveSection
+}) {
   const [activeTab, setActiveTab] = useState('preview');
 
   // Title editing state
@@ -317,13 +328,29 @@ export default function EditorPanel({ sections, document: docData, sessionId: pr
                               <Trash2 className="w-3 h-3" />
                             </button>
                           </div>
-                          <div className={`flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium border ${section.approved
-                            ? 'bg-green-50 text-green-700 border-green-100'
-                            : 'bg-amber-50 text-amber-700 border-amber-100'
-                            }`}>
-                            {section.approved ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
-                            {section.approved ? 'Approved' : 'Review'}
-                          </div>
+
+                          {/* Approve Button / Status Badge */}
+                          {pendingApproval === `section_${section.section_id}` ? (
+                            <button
+                              onClick={onApprove}
+                              className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-md shadow-indigo-200 transition-all animate-pulse"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              Approve
+                            </button>
+                          ) : (
+                            <div
+                              onClick={() => !section.approved && onApproveSection(section.section_id)}
+                              className={`flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium border transition-colors ${section.approved
+                                ? 'bg-green-50 text-green-700 border-green-100'
+                                : 'bg-amber-50 text-amber-700 border-amber-100 cursor-pointer hover:bg-amber-100 active:scale-95'
+                                }`}
+                              title={!section.approved ? "Click to approve" : "Approved"}
+                            >
+                              {section.approved ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+                              {section.approved ? 'Approved' : 'Review'}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </motion.div>
@@ -332,25 +359,57 @@ export default function EditorPanel({ sections, document: docData, sessionId: pr
               )}
 
               {activeTab === 'sources' && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {/* Mock sources for demo if none exist */}
-                  {(sections.flatMap(s => s.sources || [])).length > 0 ? (
-                    sections.flatMap(s => s.sources || []).map((source, i) => (
-                      <div key={i} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm hover:shadow-md transition-all">
-                        <div className="flex items-center gap-2 mb-2">
-                          <div className="p-2 bg-indigo-50 rounded-lg text-indigo-600">
-                            <Quote className="w-4 h-4" />
+                <div className="space-y-8 animate-in fade-in duration-300 pb-12">
+                  {sections.some(s => s.sources?.length > 0) ? (
+                    sections.map((section, secIdx) => {
+                      if (!section.sources || section.sources.length === 0) return null;
+                      return (
+                        <div key={section.section_id || secIdx}>
+                          <div className="flex items-center gap-2 mb-3 sticky top-0 bg-gray-50/95 py-2 z-10 backdrop-blur-sm">
+                            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-white border border-gray-200 text-xs font-bold text-gray-500 shadow-sm">
+                              {secIdx + 1}
+                            </span>
+                            <h3 className="font-heading font-bold text-gray-700">{section.title}</h3>
                           </div>
-                          <h4 className="font-semibold text-gray-900 text-sm truncate">{source.title || 'Untitled Source'}</h4>
+                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            {section.sources.map((source, i) => {
+                              const isString = typeof source === 'string';
+                              const url = isString ? source : (source.url || '#');
+                              const title = isString ? 'Source Link' : (source.title || 'Untitled Source');
+                              const number = !isString && source.number ? source.number : (i + 1);
+
+                              return (
+                                <div key={i} className="group relative flex flex-col justify-between rounded-xl border border-gray-200 bg-white p-3 shadow-sm transition-all hover:border-indigo-300 hover:shadow-md">
+                                  <div className="flex items-start gap-3">
+                                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-bold text-indigo-600 ring-1 ring-indigo-100 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+                                      {number}
+                                    </span>
+                                    <div className="space-y-1 min-w-0">
+                                      <h4 className="line-clamp-2 text-sm font-semibold text-gray-900 leading-tight" title={title}>
+                                        {title}
+                                      </h4>
+                                    </div>
+                                  </div>
+                                  <a
+                                    href={url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="mt-3 block truncate text-xs font-medium text-gray-400 transition-colors hover:text-indigo-600 hover:underline pl-9"
+                                  >
+                                    {url}
+                                  </a>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                        <a href={source.url} target="_blank" rel="noreferrer" className="text-xs text-indigo-500 hover:underline break-all">
-                          {source.url}
-                        </a>
-                      </div>
-                    ))
+                      );
+                    })
                   ) : (
-                    <div className="col-span-full text-center py-12 text-gray-400">
-                      <p>No sources cited yet.</p>
+                    <div className="flex flex-col items-center justify-center py-20 text-center opacity-60">
+                      <Quote className="mb-4 h-12 w-12 text-gray-300" />
+                      <p className="text-lg font-medium text-gray-900">No sources found</p>
+                      <p className="text-sm text-gray-500">Citations will appear here as they are generated.</p>
                     </div>
                   )}
                 </div>

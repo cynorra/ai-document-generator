@@ -1,6 +1,6 @@
 """
 LangGraph Orchestrator
-Manages the entire document generation workflow using stateful graph
+Stateleri iceren Graph kullanarak tüm belge oluşturmayı yönetir. Node ve workflow yonetimi burada
 """
 from typing import Dict, List, Literal
 from langgraph.graph import StateGraph, END
@@ -13,53 +13,46 @@ from services.export_service import get_export_service
 from loguru import logger
 
 
-class DocumentOrchestrator:
-    """
-    Orchestrates the document generation workflow using LangGraph
-    """
-    
+class DocumentOrchestrator: 
     def __init__(self):
         self.planner = get_planner_agent()
         self.researcher = get_research_agent()
         self.writer = get_writer_agent()
         self.exporter = get_export_service()
         
-        # Build the graph
-        self.graph = self._build_graph()
+        self.graph = self.build_graph()
         self.compiled_graph = self.graph.compile()
     
-    def _build_graph(self) -> StateGraph:
-        """Build the LangGraph workflow"""
+    def build_graph(self) -> StateGraph:
         
-        # Create graph with AgentState
         workflow = StateGraph(AgentState)
         
-        # Add nodes (agents)
-        workflow.add_node("gather_requirements", self._gather_requirements)
-        workflow.add_node("research", self._research_node)
-        workflow.add_node("plan", self._plan_node)
-        workflow.add_node("write_sections", self._write_sections_node)
-        workflow.add_node("finalize", self._finalize_node)
-        workflow.add_node("wait_for_approval", self._wait_for_approval)
+        # Node ekleme
+        # Her node bir Python fonksiyonu. State'i alır, işler, geri döndürür.
+        workflow.add_node("gather_requirements", self.gather_requirements)
+        workflow.add_node("research", self.perform_research)
+        workflow.add_node("plan", self.create_plan)
+        workflow.add_node("write_sections", self.write_sections)
+        workflow.add_node("finalize", self.finalize_document)
+        workflow.add_node("wait_for_approval", self.wait_for_approval)
         
-        # Define edges (workflow)
-        workflow.set_entry_point("gather_requirements")
+        workflow.set_entry_point("gather_requirements") # Her zaman buradan başla
         
         # Conditional routing
         workflow.add_conditional_edges(
-            "gather_requirements",
-            self._route_from_requirements,
+            "gather_requirements", # Bu node'dan çıkınca
+            self.route_from_requirements, # Bu fonksiyonu çalıştır
             {
-                "research": "research",
-                "wait": "wait_for_approval"
+                "research": "research", # Fonksiyon "research" derse → research node'a
+                "wait": "wait_for_approval" # Fonksiyon "wait" derse → bekleme node'a
             }
         )
         
-        workflow.add_edge("research", "plan")
+        workflow.add_edge("research", "plan") # Araştırmadan sonra HER ZAMAN planlama
         
         workflow.add_conditional_edges(
             "plan",
-            self._route_from_planning,
+            self.route_from_planning,
             {
                 "wait": "wait_for_approval",
                 "write": "write_sections"
@@ -68,7 +61,7 @@ class DocumentOrchestrator:
         
         workflow.add_conditional_edges(
             "write_sections",
-            self._route_from_writing,
+            self.route_from_writing,
             {
                 "continue": "write_sections",
                 "wait": "wait_for_approval",
@@ -78,7 +71,7 @@ class DocumentOrchestrator:
         
         workflow.add_conditional_edges(
             "wait_for_approval",
-            self._route_from_approval,
+            self.route_from_approval,
             {
                 "research": "research",
                 "plan": "plan",
@@ -92,19 +85,21 @@ class DocumentOrchestrator:
         
         return workflow
     
-    # Node Functions
-    async def _gather_requirements(self, state: AgentState) -> AgentState:
-        """Initial requirements gathering"""
+    # Node Fonksiyonları
+    async def gather_requirements(self, state: AgentState) -> AgentState:
+        """Kullanicidan baslangic icin gerekli bilgileri toplar"""
         logger.info("Phase: Gathering requirements")
         
         req = state["user_requirements"]
         
-        # If we have conversation history, try to extract requirements
-        if state["conversation_history"]:
-            prompt = f"""Extract requirements for a document about '{req['topic']}' based on the conversation history.
+        # Limit context to last 2 messages for extraction to avoid noise from large pasted content
+        history_context = state['conversation_history'][-2:] if state["conversation_history"] else []
+        
+        if history_context:
+            prompt = f"""Extract requirements for a document about '{req['topic']}'.
             
-            Conversation:
-            {chr(10).join([f"{m['role']}: {m['content']}" for m in state['conversation_history']])}
+            Recent Conversation:
+            {chr(10).join([f"{m['role']}: {m['content'][:500]}" for m in history_context])} 
             
             Extract the following JSON (return ONLY JSON):
             {{
@@ -120,6 +115,7 @@ class DocumentOrchestrator:
                     use_fast_model=True,
                     temperature=0.0
                 )
+                logger.info(f"Extraction response: {response}")
                 
                 # Parse JSON (naive parsing)
                 import json
@@ -140,16 +136,36 @@ class DocumentOrchestrator:
             except Exception as e:
                 logger.warning(f"Failed to extract requirements: {e}")
 
-        missing_fields = []
-        if not req.get("document_type"): missing_fields.append("document type (e.g., report, article, whitepaper)")
-        if not req.get("target_audience"): missing_fields.append("target audience")
+        # DEFAULTING LOGIC - If still missing, default them to prevent stalling
+        if not req.get("document_type"): 
+             logger.info("Defaulting document_type to 'Report'")
+             req["document_type"] = "Report"
+             
+        if not req.get("target_audience"): 
+             logger.info("Defaulting target_audience to 'General Audience'")
+             req["target_audience"] = "General Audience"
+
+        # Target pages is optional now, set default if missing
+        if not req.get("target_pages"):
+             req["target_pages"] = 3 # Default
+             logger.info("Defaulting target_pages to 3")
+             
+        missing_fields = [] # Should be empty now
+        # Safety check anyway
+        if not req.get("document_type"): missing_fields.append("document type")
         
-        if missing_fields:
-            # Generate a question to ask the user
+        if missing_fields: # eksik bilgi varsa kullaniciya sor
+            logger.info(f"Missing fields: {missing_fields}")
             prompt = f"""The user wants to write a document about '{req['topic']}'.
             I need to know the following missing information: {', '.join(missing_fields)}.
             
-            Generate a polite, single question asking for this information.
+            HISTORY:
+            {chr(10).join([f"{m['role']}: {m['content']}" for m in state['conversation_history'][-3:]])}
+
+            TASK: Generate ONE polite question asking ONLY for this missing information.
+            DO NOT write the document.
+            DO NOT provide examples.
+            JUST ask the question.
             """
             
             try:
@@ -160,7 +176,7 @@ class DocumentOrchestrator:
             except Exception:
                 question = f"Could you please specify the {missing_fields[0]}?"
             
-            # Check if we already asked this (avoid loop)
+            # Onceden sormusmuyduk loopu onlemek icin.
             last_message = state["conversation_history"][-1]["content"] if state["conversation_history"] else ""
             if question not in last_message:
                 state["conversation_history"].append({
@@ -168,14 +184,21 @@ class DocumentOrchestrator:
                     "content": question,
                     "timestamp": datetime.now().isoformat()
                 })
+                # Send to websocket directly to be responsive
+                # Note: main.py handles sending state update, but pushing a thought might be good?
+                # Rely on state update.
             
-            # We are waiting for user input
+            # Kullanicidan giris bekliyoruz.
             state["pending_user_approval"] = "requirements"
+        else:
+            # Eksik yok, pendingi temizle!
+            logger.info("All requirements gathered.")
+            state["pending_user_approval"] = None
             
         return state
     
-    async def _research_node(self, state: AgentState) -> AgentState:
-        """Research phase"""
+    async def perform_research(self, state: AgentState) -> AgentState:
+        """Tavilyla arastirma"""
         if state.get("knowledge_base_ready"):
             logger.info("Research already completed, skipping.")
             return state
@@ -183,8 +206,8 @@ class DocumentOrchestrator:
         logger.info("Phase: Research")
         return await self.researcher.conduct_research(state)
     
-    async def _plan_node(self, state: AgentState) -> AgentState:
-        """Planning/outline phase"""
+    async def create_plan(self, state: AgentState) -> AgentState:
+        """Planlama/outline kısmı, onay kontrolu"""
         if state.get("outline_approved") and state.get("outline"):
             logger.info("Outline already approved, skipping.")
             return state
@@ -192,14 +215,16 @@ class DocumentOrchestrator:
         logger.info("Phase: Planning")
         return await self.planner.create_outline(state)
     
-    async def _write_sections_node(self, state: AgentState) -> AgentState:
-        """Write document sections"""
+    async def write_sections(self, state: AgentState) -> AgentState:
+        """Sectioni yazma kismi
+        Her çalıştığında sadece BİR bölüm yazar. Sonra routing fonksiyonu karar verir: "daha var mı, devam et mi, yoksa bitir mi?"
+        """
         logger.info("Phase: Writing")
         
         if not state["sections_to_write"]:
-            # Initialize sections list, excluding already completed ones
+            # İlk kez çalışıyorsa, yazılacak bölüm listesini oluştur
 
-            # Safely get IDs
+            # Section ID'leri alip tamamlanmis olanlari cikart
             current_completed = []
             for s in state.get("completed_sections", []):
                 if isinstance(s, dict):
@@ -214,18 +239,17 @@ class DocumentOrchestrator:
                 if s["section_id"] not in completed_set
             ]
         
-        # Write next section
+        # Listedeki İLK bölümü yaz
         if state["sections_to_write"]:
             next_section = state["sections_to_write"][0]
             state = await self.writer.write_section(state, next_section)
         
         return state
     
-    async def _finalize_node(self, state: AgentState) -> AgentState:
-        """Finalize document"""
+    async def finalize_document(self, state: AgentState) -> AgentState:
+        """ Tüm bölümleri birleştirme ve finalize etme kismi"""
         logger.info("Phase: Finalizing")
         
-        # Combine all sections
         full_doc = "\n\n---\n\n".join([
             s["content"] for s in state["completed_sections"]
         ])
@@ -234,7 +258,7 @@ class DocumentOrchestrator:
         state["current_phase"] = "completed"
         state["end_time"] = datetime.now()
         
-        # Export
+        # Export islemleri
         self.exporter.export_to_docx(
             state["completed_sections"],
             state["user_requirements"]
@@ -246,47 +270,45 @@ class DocumentOrchestrator:
         
         state["conversation_history"].append({
             "role": "assistant",
-            "content": "🎉 **Document Complete!**\n\nYour document is ready for download.",
+            "content": "Document Complete! \n\nYour document is ready for download.",
             "timestamp": datetime.now().isoformat()
         })
         
         return state
     
-    async def _wait_for_approval(self, state: AgentState) -> AgentState:
-        """Wait for user approval"""
-        # This state pauses execution until user provides input
+    async def wait_for_approval(self, state: AgentState) -> AgentState:
+        # onay kontrolu ayrica kisa sureli durdurma
         return state
     
-    # Routing Functions
-    def _route_from_requirements(
+    # Routing Fonksiyonlari
+    def route_from_requirements(
         self,
         state: AgentState
     ) -> Literal["research", "wait"]:
-        """Route after requirements gathering"""
         req = state["user_requirements"]
         
         if all([
             req.get("document_type"),
             req.get("target_audience"),
-            req.get("target_pages")
+            req.get("document_type"),
+            req.get("target_audience")
+            # req.get("target_pages") # Removed from mandatory check
         ]):
-            return "research"
-        return "wait"
+            return "research" # hepsi tamamsa researcha gec
+        return "wait" # eksik bilgi varsa durdur
     
-    def _route_from_planning(
+    def route_from_planning(
         self,
         state: AgentState
     ) -> Literal["wait", "write"]:
-        """Route after planning"""
         if state["outline_approved"]:
-            return "write"
+            return "write" # Outline onaylandı → yazmaya başla
         return "wait"
     
-    def _route_from_writing(
+    def route_from_writing(
         self,
         state: AgentState
     ) -> Literal["continue", "wait", "finalize"]:
-        """Route during writing phase"""
         if state["pending_user_approval"]:
             return "wait"
         
@@ -295,17 +317,15 @@ class DocumentOrchestrator:
         
         return "finalize"
     
-    def _route_from_approval(
+    def route_from_approval(
         self,
         state: AgentState
     ) -> Literal["research", "plan", "write", "finalize", "wait"]:
-        """Route after user approval"""
-        approval_type = state.get("pending_user_approval", "")
+        approval_type = state.get("pending_user_approval") or ""
         
-        if "outline" in approval_type and state["outline_approved"]:
+        if "outline" in approval_type and state.get("outline_approved"):
             return "write"
         elif "section" in approval_type:
-            # Section approved, continue writing
             return "write"
         
         return "wait"
@@ -325,7 +345,6 @@ class DocumentOrchestrator:
         return final_state
 
 
-# Singleton
 _orchestrator = None
 
 def get_orchestrator() -> DocumentOrchestrator:

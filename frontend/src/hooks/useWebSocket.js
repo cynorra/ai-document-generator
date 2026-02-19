@@ -10,17 +10,25 @@ export function useWebSocket() {
   const ws = useRef(null);
 
   // Store actions
-  const { setSections, setOutline, setPhase, setProgress, setCurrentDocument } = useDocumentStore();
+  const { setSections, setOutline, setPhase, setProgress, setCurrentDocument, setPendingApproval } = useDocumentStore();
 
-  useEffect(() => {
-    // Generate or retrieve session ID
-    const savedSession = localStorage.getItem('doc_gen_session_id');
-    if (savedSession) {
-      sessionId.current = savedSession;
-      console.log('Restoring session:', sessionId.current);
-    } else {
-      sessionId.current = `session_${Date.now()}`;
-      localStorage.setItem('doc_gen_session_id', sessionId.current);
+  /* Connection Logic */
+  const connect = () => {
+    // Generate or retrieve session ID if not set
+    if (!sessionId.current) {
+      const savedSession = localStorage.getItem('doc_gen_session_id');
+      if (savedSession) {
+        sessionId.current = savedSession;
+        console.log('Restoring session:', sessionId.current);
+      } else {
+        sessionId.current = `session_${Date.now()}`;
+        localStorage.setItem('doc_gen_session_id', sessionId.current);
+      }
+    }
+
+    // Close existing connection if any
+    if (ws.current) {
+      ws.current.close();
     }
 
     // Connect WebSocket
@@ -53,6 +61,10 @@ export function useWebSocket() {
       console.error('WebSocket error:', error);
       addLog('Error', 'WebSocket connection error');
     };
+  };
+
+  useEffect(() => {
+    connect();
 
     return () => {
       ws.current?.close();
@@ -74,14 +86,17 @@ export function useWebSocket() {
   const handleMessage = (data) => {
     if (data.type === 'state_update') {
       const newMessages = data.data.conversation || [];
-      const { phase, progress, outline, completed_sections, final_document } = data.data;
+      const { phase, progress, outline, completed_sections, final_document, pending_approval, user_requirements } = data.data;
 
       // Update Document Store
+      if (typeof pending_approval !== 'undefined') setPendingApproval(pending_approval);
       if (phase) setPhase(phase);
       if (progress) setProgress(progress);
       if (outline) setOutline(outline);
       if (completed_sections) setSections(completed_sections);
-      if (final_document) setCurrentDocument(final_document);
+
+      // We use currentDocument to store the metadata/requirements including the topic
+      if (user_requirements) setCurrentDocument(user_requirements);
 
       if (newMessages.length > 0) {
         // Don't overwrite if we are currently streaming thoughts
@@ -178,6 +193,13 @@ export function useWebSocket() {
   /* New Editing Methods */
   const updateTitle = (newTitle) => {
     if (!ws.current) return;
+
+    // Optimistic update
+    const { currentDocument, setCurrentDocument } = useDocumentStore.getState();
+    if (currentDocument) {
+      setCurrentDocument({ ...currentDocument, topic: newTitle });
+    }
+
     ws.current.send(JSON.stringify({
       type: 'update_title',
       content: { title: newTitle }
@@ -208,6 +230,14 @@ export function useWebSocket() {
     }));
   };
 
+  const approveSection = (sectionId) => {
+    if (!ws.current) return;
+    ws.current.send(JSON.stringify({
+      type: 'approve_section',
+      content: { section_id: sectionId }
+    }));
+  };
+
   return {
     messages,
     isConnected,
@@ -219,6 +249,8 @@ export function useWebSocket() {
     updateTitle,
     updateSection,
     deleteSection,
-    reorderSection
+    reorderSection,
+    approveSection,
+    reconnect: connect
   };
 }

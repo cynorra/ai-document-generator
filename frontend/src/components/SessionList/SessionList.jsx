@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { X, Calendar, FileText, Trash2 } from 'lucide-react';
+import { X, Calendar, FileText, Trash2, PenTool, Check } from 'lucide-react';
 
 export default function SessionList({ onClose, onSelect, activeSessionId }) {
     const [sessions, setSessions] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [editingId, setEditingId] = useState(null);
+    const [editValue, setEditValue] = useState("");
 
     useEffect(() => {
         fetchSessions();
@@ -18,6 +20,33 @@ export default function SessionList({ onClose, onSelect, activeSessionId }) {
             console.error('Failed to fetch sessions:', error);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const startEditing = (e, session) => {
+        e.stopPropagation();
+        setEditingId(session.session_id);
+        setEditValue(session.topic || "");
+    };
+
+    const handleSaveTitle = async (sessionId) => {
+        if (!editValue.trim()) return;
+
+        try {
+            const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/sessions/${sessionId}/rename`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ topic: editValue })
+            });
+
+            if (res.ok) {
+                setSessions(prev => prev.map(s =>
+                    s.session_id === sessionId ? { ...s, topic: editValue } : s
+                ));
+                setEditingId(null);
+            }
+        } catch (error) {
+            console.error('Failed to rename session:', error);
         }
     };
 
@@ -40,7 +69,7 @@ export default function SessionList({ onClose, onSelect, activeSessionId }) {
             <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh] animate-in zoom-in-95 duration-200">
                 <div className="flex items-center justify-between p-6 border-b border-gray-100 bg-gray-50/50">
                     <div>
-                        <h2 className="text-xl font-bold text-gray-900">My Documents</h2>
+                        <h2 className="text-xl font-bold text-gray-900">Chat History</h2>
                         <p className="text-sm text-gray-500">Select a document to resume working</p>
                     </div>
                     <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg text-gray-500 transition-colors">
@@ -62,7 +91,7 @@ export default function SessionList({ onClose, onSelect, activeSessionId }) {
                         sessions.map(session => (
                             <div
                                 key={session.session_id}
-                                onClick={() => onSelect(session.session_id)}
+                                onClick={() => editingId !== session.session_id && onSelect(session.session_id)}
                                 className={`group flex items-center gap-4 p-4 rounded-xl border cursor-pointer transition-all hover:shadow-md ${activeSessionId === session.session_id
                                     ? 'border-indigo-200 bg-indigo-50/50 ring-1 ring-indigo-200'
                                     : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-white'
@@ -74,9 +103,24 @@ export default function SessionList({ onClose, onSelect, activeSessionId }) {
                                 </div>
 
                                 <div className="flex-1 min-w-0">
-                                    <h3 className="font-semibold text-gray-900 truncate text-base">
-                                        {session.topic || 'Untitled Document'}
-                                    </h3>
+                                    {editingId === session.session_id ? (
+                                        <input
+                                            type="text"
+                                            value={editValue}
+                                            onChange={(e) => setEditValue(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') handleSaveTitle(session.session_id);
+                                                if (e.key === 'Escape') setEditingId(null);
+                                            }}
+                                            onClick={(e) => e.stopPropagation()}
+                                            autoFocus
+                                            className="w-full px-2 py-1 border border-indigo-300 rounded focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                                        />
+                                    ) : (
+                                        <h3 className="font-semibold text-gray-900 truncate text-base">
+                                            {session.topic || 'Untitled Document'}
+                                        </h3>
+                                    )}
                                     <div className="flex items-center gap-3 mt-1.5 text-xs text-gray-500">
                                         <span className="flex items-center gap-1">
                                             <Calendar className="w-3 h-3" />
@@ -86,13 +130,32 @@ export default function SessionList({ onClose, onSelect, activeSessionId }) {
                                     </div>
                                 </div>
 
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-1">
                                     {activeSessionId === session.session_id && (
                                         <span className="mr-2 px-2.5 py-1 bg-green-100 text-green-700 text-xs font-medium rounded-full flex items-center gap-1">
                                             <span className="w-1.5 h-1.5 rounded-full bg-green-500"></span>
                                             Active
                                         </span>
                                     )}
+
+                                    {editingId === session.session_id ? (
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); handleSaveTitle(session.session_id); }}
+                                            className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-all"
+                                            title="Save"
+                                        >
+                                            <Check className="w-4 h-4" />
+                                        </button>
+                                    ) : (
+                                        <button
+                                            onClick={(e) => startEditing(e, session)}
+                                            className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg opacity-0 group-hover:opacity-100 transition-all focus:opacity-100"
+                                            title="Rename Session"
+                                        >
+                                            <PenTool className="w-4 h-4" />
+                                        </button>
+                                    )}
+
                                     <button
                                         onClick={(e) => handleDelete(e, session.session_id)}
                                         className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg opacity-0 group-hover:opacity-100 transition-all focus:opacity-100"

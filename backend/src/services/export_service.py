@@ -51,21 +51,57 @@ class ExportService:
         # Sections
         for section in sections:
             # Clean content: Remove "### References for this section" and everything after
+            # Clean content: Remove "### References for this section" and everything after
             content = section['content']
             if "### References for this section" in content:
                 content = content.split("### References for this section")[0]
             
-            # Convert markdown to plain text for DOCX
-            content = content.replace('##', '').replace('**', '')
-            
+            # Add Section Title (Heading 1)
             doc.add_heading(section['title'], 1)
-            doc.add_paragraph(content.strip())
-            doc.add_paragraph()  # Spacing
+            
+            # Parse Markdown Content
+            import re
+            lines = content.split('\n')
+            for line in lines:
+                line = line.strip()
+                if not line:
+                    continue
+                
+                # Handle Headings
+                if line.startswith('#'):
+                    # Count level
+                    level = min(line.count('#'), 3) + 1 # +1 because section title is H1
+                    text = line.replace('#', '').strip()
+                    doc.add_heading(text, level)
+                
+                # Handle List Items (Bullet)
+                elif line.startswith('- ') or line.startswith('* '):
+                    text = line[2:].strip()
+                    p = doc.add_paragraph(text, style='List Bullet')
+                
+                # Handle List Items (Numbered)
+                elif re.match(r'^\d+\.', line):
+                    text = re.sub(r'^\d+\.', '', line).strip()
+                    p = doc.add_paragraph(text, style='List Number')
+                
+                # Normal Paragraph
+                else:
+                    # Simple bold/italic cleanup for Word (Markdown to Plain)
+                    # Removing ** and * markers but keeping text
+                    clean_text = line.replace('**', '').replace('*', '')
+                    doc.add_paragraph(clean_text)
+
+            doc.add_page_break()
         
         # Save
+        # Filename handling
+        if not filename:
+            safe_topic = re.sub(r'[^\w\s-]', '', metadata.get("topic", "Document")).strip().replace(' ', '_')
+            filename = f"{safe_topic}.docx"
+            
         filepath = os.path.join(
             self.export_path,
-            filename or f"document_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
+            filename
         )
         doc.save(filepath)
         
@@ -78,11 +114,16 @@ class ExportService:
         metadata: Dict,
         filename: str = None
     ) -> str:
-        """Export to PDF format with academic styling"""
+        """Export to PDF format with academic styling and consistent citations"""
         try:
+            # Filename handling
+            if not filename:
+                safe_topic = re.sub(r'[^\w\s-]', '', metadata.get("topic", "Document")).strip().replace(' ', '_')
+                filename = f"{safe_topic}.pdf"
+                
             filepath = os.path.join(
                 self.export_path,
-                filename or f"document_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+                filename
             )
             
             doc = SimpleDocTemplate(
@@ -96,8 +137,7 @@ class ExportService:
             
             styles = getSampleStyleSheet()
             
-            # Define Academic Styles
-            # Title
+            # --- Define Academic Styles ---
             title_style = ParagraphStyle(
                 'AcademicTitle',
                 parent=styles['Heading1'],
@@ -108,7 +148,6 @@ class ExportService:
                 spaceAfter=30
             )
             
-            # Meta info
             meta_style = ParagraphStyle(
                 'MetaInfo',
                 parent=styles['Normal'],
@@ -119,7 +158,6 @@ class ExportService:
                 spaceAfter=6
             )
             
-            # Headings
             h1_style = ParagraphStyle(
                 'AcademicH1',
                 parent=styles['Heading1'],
@@ -140,18 +178,16 @@ class ExportService:
                 spaceAfter=10
             )
             
-            # Body text
             body_style = ParagraphStyle(
                 'AcademicBody',
                 parent=styles['BodyText'],
                 fontName='Times-Roman',
                 fontSize=12,
-                leading=18,  # 1.5 spacing approx
+                leading=18,
                 alignment=4,  # Justify
                 spaceAfter=12
             )
             
-            # References
             ref_style = ParagraphStyle(
                 'Reference',
                 parent=styles['BodyText'],
@@ -168,107 +204,106 @@ class ExportService:
             story.append(Paragraph(html.escape(metadata.get("topic", "Document")), title_style))
             story.append(Spacer(1, 0.5*inch))
             
-            # Date
             date_str = datetime.now().strftime("%B %d, %Y")
             story.append(Paragraph(f"Date: {date_str}", meta_style))
             
-            # Requirements metadata (optional abstract-like info)
             if metadata.get("target_audience"):
-                 # Handle possible non-string
                  audience = str(metadata.get("target_audience"))
-                 # User requested "Topic:" label instead of "Target Audience:"
                  story.append(Paragraph(f"Topic: {html.escape(audience)}", meta_style))
                  
             story.append(PageBreak())
             
-            # --- Content ---
+            # --- Citation Processing ---
+            # We need to re-index all citations to be global
+            global_sources = [] # List of {url, title, id}
+            url_map = {} # url -> global_id (1-based)
+            next_id = 1
+
             # Helper to clean markdown roughly for ReportLab
             def format_text(text):
-                # Escape XML characters first
+                # Escape XML first
                 t = html.escape(str(text))
-                
-                # Safe Bold: **text** -> <b>text</b>
-                # Use non-greedy match (.*?) to handle multiple bold sections
+                # Restore bold/italic tags
                 t = re.sub(r'\*\*(.*?)\*\*', r'<b>\1</b>', t)
-                
-                # Safe Italic: *text* -> <i>text</i>
                 t = re.sub(r'\*(.*?)\*', r'<i>\1</i>', t)
-                
                 return t
 
-            # Consolidate Sources
-            # Map URL -> {title, count}
-            unique_sources = {}
-            
+            # Process Sections
             for section in sections:
-                # Section Title
                 story.append(Paragraph(html.escape(section.get('title', 'Section')), h1_style))
                 
-                # Content
                 raw_content = section['content']
+                local_sources = section.get('sources', [])
                 
-                # Remove reference section from content
+                # Cleanup local references block if present
                 if "### References for this section" in raw_content:
                     raw_content = raw_content.split("### References for this section")[0]
-                
-                # Collect sources from this section's metadata if present
-                if section.get("sources"):
-                     for s in section["sources"]:
-                         if isinstance(s, str):
-                             # Just a url
-                             if s not in unique_sources:
-                                 unique_sources[s] = {"url": s, "title": s} # Use URL as title
-                         elif isinstance(s, dict):
-                             url = s.get("url")
-                             if url and url not in unique_sources:
-                                 unique_sources[url] = {
-                                     "url": url, 
-                                     "title": s.get("title", url)
-                                 }
+
+                # Callback to replace local [N] with global [M]
+                def replace_citation(match):
+                    nonlocal next_id
+                    try:
+                        local_idx = int(match.group(1)) - 1
+                        if 0 <= local_idx < len(local_sources):
+                            src = local_sources[local_idx]
+                            # Handle string vs dict sources
+                            if isinstance(src, str):
+                                url = src
+                                title = src
+                            else:
+                                url = src.get('url', '')
+                                title = src.get('title', url)
+                            
+                            if not url: return match.group(0) # Keep original if no URL
+
+                            if url not in url_map:
+                                url_map[url] = next_id
+                                global_sources.append({"id": next_id, "url": url, "title": title})
+                                next_id += 1
+                            
+                            return f"[{url_map[url]}]"
+                    except Exception:
+                        pass
+                    return match.group(0) # Fallback
+
+                # Apply citation replacement
+                # Look for [1], [12], etc.
+                processed_content = re.sub(r'\[(\d+)\]', replace_citation, raw_content)
 
                 # Render paragraphs
-                paras = raw_content.split('\n\n')
+                paras = processed_content.split('\n\n')
                 for p in paras:
                     p = p.strip()
                     if not p: continue
                     
-                    # Check for subheaders
                     if p.startswith('##'):
-                        # Determine level
                         level = p.count('#')
-                        # ESCAPE HEADER TEXT
                         clean_p = html.escape(p.replace('#', '').strip())
                         style = h2_style if level > 1 else h1_style
                         story.append(Paragraph(clean_p, style))
                     else:
-                        # Normal text
                         story.append(Paragraph(format_text(p), body_style))
                 
                 story.append(PageBreak())
                 
             # --- References ---
-            if unique_sources:
+            if global_sources:
                 story.append(Paragraph("References", h1_style))
                 story.append(Spacer(1, 0.2*inch))
                 
-                # Sort sources
-                sorted_sources = sorted(unique_sources.values(), key=lambda x: x['title'])
+                # Sort by ID (appearance order)
+                sorted_sources = sorted(global_sources, key=lambda x: x['id'])
                 
-                for i, src in enumerate(sorted_sources, 1):
-                    # APA-style-ish: [i] Title. URL.
+                for src in sorted_sources:
                     try:
-                         # Ensure formatting
-                         title_val = src.get('title')
-                         url_val = src.get('url')
-                         
-                         safe_title = html.escape(str(title_val if title_val else 'Unknown Source'))
-                         safe_url = html.escape(str(url_val if url_val else ''))
-                         
-                         ref_text = f"[{i}] {safe_title}. <br/>Available at: {safe_url}"
+                         safe_title = html.escape(str(src['title']))
+                         safe_url = html.escape(str(src['url']))
+                         # Format: [1] Title. Available at: URL
+                         ref_text = f"[{src['id']}] {safe_title}.<br/><font size=9 color='blue'>Available at: {safe_url}</font>"
                          story.append(Paragraph(ref_text, ref_style))
                          story.append(Spacer(1, 0.1*inch))
                     except Exception as e:
-                         logger.warning(f"Error formating reference {i}: {e}")
+                         logger.warning(f"Error formatting reference {src['id']}: {e}")
 
             doc.build(story)
             

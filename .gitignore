@@ -1,70 +1,113 @@
-# General
+# --- OS & Editor Configs ---
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
 *.swp
 *.swo
+*.sublime-workspace
+*.sublime-project
 
-# Python
+# --- Python ---
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
-.env
-.venv
-env/
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# --- Virtual Environments ---
 venv/
+.venv/
+env/
+.env/
 ENV/
 env.bak/
 venv.bak/
-.pytest_cache/
-.coverage
-htmlcov/
 backend/venv/
 backend/.venv/
 
-# Node.js / Frontend
+# --- Testing & Coverage ---
+.coverage
+htmlcov/
+.pytest_cache/
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.tox/
+.nox/
+
+# --- Node.js / Frontend ---
+node_modules/
 frontend/node_modules/
-frontend/dist/
-frontend/build/
-frontend/.env
-frontend/.env.local
-frontend/.env.*.local
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-package-lock.json
+pnpm-debug.log*
+.npm/
+dist/
+out/
+build/
+.next/
+frontend/dist/
+frontend/build/
 
-# Backend Data & Storage
-backend/data/sessions.json
-backend/data/sessions.db
-backend/src/data/sessions.json
-backend/src/data/sessions.db
+# note: keeping package-lock.json tracked is recommended, 
+# but if you want to ignore it, uncomment the next line:
+# package-lock.json
+
+# --- Environment Variables ---
+.env
+.env.local
+.env.*.local
+*.env
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+
+# --- Backend Data & Logs ---
+backend/data/
 backend/src/data/
-
-# Vector Stores (FAISS/Chroma)
-backend/data/vector_store/
-backend/src/data/vector_store/
-*.index
-*.pkl
-
-# Generated Exports (PDF/DOCX)
-backend/data/exports/*
-backend/src/data/exports/*
-!backend/data/exports/.gitkeep
-
-# Logs
+backend/logs/
 logs/
 *.log
-backend/logs/
 
-# Large Model Files
+# --- Vector Stores (FAISS/Chroma) ---
+*.index
+*.pkl
+backend/data/vector_store/
+backend/src/data/vector_store/
+
+# --- Generated Content & Exports ---
+# Ignore all generated PDFs and Word docs unless specifically added
+*.pdf
+*.docx
+backend/data/exports/*
+!backend/data/exports/.gitkeep
+
+# --- Large AI Models ---
 *.bin
 *.pt
 *.pth
 *.onnx
+*.safetensors
 
-# Temporary/Test Files
+# --- Temporary / Specific Files ---
 backend/test_export.py
 backend/test_db_error_log.txt
