@@ -46,6 +46,18 @@ Frontend (React) <-> WebSocket <-> Backend (FastAPI + LangGraph)
 - **Editör**: TipTap (Zengin metin editörü)
 - **Bağlantı**: WebSocket, Axios
 
+## Veritabanı Şeması (Supabase)
+
+Oturum verileri Supabase (veya yerel JSON) üzerinde aşağıdaki yapıda saklanır:
+
+| Kolon | Veri Tipi | Açıklama |
+| :--- | :--- | :--- |
+| `session_id` | `TEXT` | Benzersiz oturum kimliği |
+| `topic` | `TEXT` | Döküman başlığı |
+| `state` | `TEXT` | Base64 ile serileştirilmiş AgentState |
+| `updated_at` | `TIMESTAMPTZ` | Son güncelleme zamanı |
+
+
 ## Kurulum ve Başlangıç
 
 Projeyi yerel ortamınızda çalıştırmak için aşağıdaki adımları izleyin.
