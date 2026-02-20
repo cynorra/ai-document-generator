@@ -34,7 +34,7 @@ Frontend (React) <-> WebSocket <-> Backend (FastAPI + LangGraph)
 
 ### Backend
 - **Framework**: FastAPI
-- **AI/LLM**: LangChain, LangGraph, Groq (Llama 3), OpenAI (Embeddings)
+- **AI/LLM**: LangChain, LangGraph, Groq (Llama 3), OpenAI (Embeddings - Opsiyonel) / HuggingFace (Yerel Embeddings)
 - **Veritabanı**: FAISS (Vektör), SQLite/Supabase (Oturumlar)
 - **Araştırma**: Tavily API
 - **Doküman İşleme**: python-docx, ReportLab
@@ -55,7 +55,7 @@ Projeyi yerel ortamınızda çalıştırmak için aşağıdaki adımları izleyi
 - Node.js 18 veya üzeri
 - Groq API Anahtarı (groq.com'dan ücretsiz alınabilir)
 - Tavily API Anahtarı (tavily.com'dan alınabilir)
-- OpenAI API Anahtarı (Embedding işlemleri için)
+- OpenAI API Anahtarı (Embedding işlemleri için - Opsiyonel, girilmezse yerel modeller kullanılır)
 
 ### 1. Backend Kurulumu
 

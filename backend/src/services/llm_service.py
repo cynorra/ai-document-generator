@@ -1,6 +1,6 @@
 """
 LLM Service
-Handles LLM interactions with Groq (primary) and OpenAI (fallback/embeddings)
+Tüm LLM çağrılarını merkezi olarak yönetir. Retry, fallback ve streaming sağlar.
 """
 from typing import Optional, List, Dict, AsyncGenerator
 from langchain_groq import ChatGroq
@@ -16,11 +16,12 @@ from langchain_huggingface import HuggingFaceEmbeddings
 
 class LLMService:
     """
-    Manages LLM interactions with retry logic, fallback, and streaming
+    LLM Servisi
+    Tüm LLM çağrılarını merkezi olarak yönetir. Retry, fallback ve streaming sağlar.
     """
     
     def __init__(self):
-        # Primary: Groq (Fast & Free)
+        # Ana: Groq (Fast & Free)
         self.primary_llm = ChatGroq(
             groq_api_key=settings.groq_api_key,
             model_name=settings.primary_model,
@@ -28,7 +29,7 @@ class LLMService:
             max_tokens=4096,
         )
         
-        # Fast model for quick tasks
+        # kucuk gorevler icin hizli model
         self.fast_llm = ChatGroq(
             groq_api_key=settings.groq_api_key,
             model_name=settings.fast_model,
@@ -36,7 +37,7 @@ class LLMService:
             max_tokens=2048,
         )
         
-        # Fallback: OpenAI (Only if key is valid)
+        # Yedek: OpenAI (Sadece anahtar varsa, OPENAI dahil ettiysem)
         self.fallback_llm = None
         if settings.openai_api_key and "your_key" not in settings.openai_api_key and "your_openai" not in settings.openai_api_key:
             try:
@@ -48,8 +49,8 @@ class LLMService:
             except Exception as e:
                 logger.warning(f"Failed to initialize OpenAI fallback: {e}")
 
-        # Embeddings
-        # Check if OpenAI key is valid
+        # Embeddings - MetinleriVektorlere Cevirmek icin
+        # OPEN AI varsa embedding için yoksa hugging face ile yapiyorum
         if settings.openai_api_key and "your_key" not in settings.openai_api_key and "your_openai" not in settings.openai_api_key:
             try:
                 self.embeddings = OpenAIEmbeddings(
@@ -88,7 +89,7 @@ class LLMService:
         Returns:
             LLM response text
         """
-        # Select model
+        # model secimi
         llm = self.fast_llm if use_fast_model else self.primary_llm
         llm.temperature = temperature
         llm.max_tokens = max_tokens
@@ -145,7 +146,7 @@ class LLMService:
         """
         llm = self.fast_llm if use_fast_model else self.primary_llm
         
-        # Build message chain
+        # Mesaj zinciri
         msg_chain = []
         if system_prompt:
             msg_chain.append(SystemMessage(content=system_prompt))
@@ -158,8 +159,8 @@ class LLMService:
         
         try:
             async for chunk in llm.astream(msg_chain):
-                if hasattr(chunk, 'content'):
-                    yield chunk.content
+                if hasattr(chunk, 'content'): # chunk icinde content var mi diye bakiyorum
+                    yield chunk.content # chunk icindeki contenti yolluyorum, Websocket uzerinden gercek zamanli akis sagliyor
         except Exception as e:
             logger.error(f"Streaming failed: {e}")
             yield f"[Error: {str(e)}]"
@@ -237,15 +238,12 @@ class LLMService:
         Returns:
             Approximate token count
         """
-        # Simple approximation: 1 token ≈ 4 characters
+        # 1 token ≈ 4 characters
         return len(text) // 4
 
-
-# Singleton instance
 _llm_service: Optional[LLMService] = None
 
 def get_llm_service() -> LLMService:
-    """Get singleton LLM service"""
     global _llm_service
     if _llm_service is None:
         _llm_service = LLMService()

@@ -13,6 +13,7 @@ langgraph
 # LLM Providers
 langchain-groq
 langchain-openai
+langchain-huggingface
 
 # Vector Databases & RAG
 faiss-cpu
