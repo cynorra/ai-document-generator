@@ -8,9 +8,15 @@ from config import settings
 from loguru import logger
 import json
 
+# Oturumları (sessions) kalıcı olarak saklar.
+# hem DB hem local'de save (duruma gore) islemleri yapiyorum
+# State karmaşık bir Python nesnesi (datetime, dict, list iç içe)
+# JSON bunu direkt saklayamaz
+# Çözüm: pickle → base64
+
 class DatabaseService:
     """
-    Manages persistent storage using Supabase Python Client (REST API).
+    Supabase REST API kullanarak kalıcı oturum saklama servisi.
     """
     
     def __init__(self):
@@ -24,8 +30,7 @@ class DatabaseService:
                 logger.error(f"Failed to init Supabase client: {e}")
                 self.use_supabase = False
         
-        # Fallback to local file if Supabase not configured or fails
-        # Always initialize local file path as fallback
+        # Supabase yapılandırılmamışsa veya hata verirse yerel dosyayı kullan
         self.local_file = os.path.join(os.path.dirname(settings.vector_store_path), "sessions.json")
         os.makedirs(os.path.dirname(self.local_file), exist_ok=True)
         
@@ -33,29 +38,32 @@ class DatabaseService:
             logger.warning("Using local file storage (sessions.json) instead of Supabase")
 
     def save_session(self, session_id: str, state: Dict):
-        """Save session state"""
+        """Oturumu kaydeder"""
         try:
-            # Serialize state to base64 string because JSON can't hold bytes
-            # Pickling is needed because AgentState contains complex objects
+            # State'i base64 string'e serialize eder çünkü JSON byte'ları saklayamaz
+            # AgentState karmaşık nesneler içerdiğinden pickle gerekli
+            # base64.b64encode -> Binary → string (sadece ASCII karakterler)
+            # picke.dumps -> Python nesnesi → Binary
+            # .decode('utf-8') -> string → string (UTF-8)
             serialized = base64.b64encode(pickle.dumps(state)).decode('utf-8')
             
-            # Extract topic for metadata
+            # metadatadan topic (konu) cikarma
             topic = state.get("user_requirements", {}).get("topic", "Untitled Document")
 
             data = {
                 "session_id": session_id,
-                "state": serialized,
+                "state": serialized, # Uzun bir base64 string
                 "updated_at": datetime.utcnow().isoformat(),
                 "topic": topic
             }
             
             if self.use_supabase:
-                # Upsert to Supabase 'sessions' table
+                # Supabase 'sessions' tablosuna ekler veya günceller
                 try:
                     self.supabase.table("sessions").upsert(data).execute()
                 except Exception as e:
                     logger.warning(f"Supabase save with topic failed (likely missing column), trying fallback: {e}")
-                    # Remove topic and try again
+                    # topic sütunu eksikse topic'i sil ve tekrar dene
                     fallback_data = data.copy()
                     if "topic" in fallback_data:
                         del fallback_data["topic"]
@@ -65,13 +73,13 @@ class DatabaseService:
                 
         except Exception as e:
             logger.error(f"Failed to save session {session_id}: {e}")
-            # If supabase fails completely, maybe fallback to local?
+            # Supabase tamamen başarısız olursa yerel yedeklemeyi dene
             if self.use_supabase:
                  logger.warning("Supabase save failed completely, trying local fallback")
                  self._save_local(session_id, data)
 
     def load_session(self, session_id: str) -> Optional[Dict]:
-        """Load session state"""
+        """Oturum verilerini yükler"""
         try:
             if self.use_supabase:
                 response = self.supabase.table("sessions").select("*").eq("session_id", session_id).execute()
@@ -84,26 +92,26 @@ class DatabaseService:
                 
         except Exception as e:
             logger.error(f"Failed to load session {session_id}: {e}")
-            # Try local fallback even if supabase was intended
+            # Supabase tamamen başarısız olursa yerel yedeklemeyi dene
             if self.use_supabase:
                  return self._load_local(session_id)
             return None
     
     def list_sessions(self) -> List[Dict]:
-        """List all available sessions with metadata"""
+        """Tum oturumlari metadatayla gosterir"""
         sessions_list = []
         try:
             if self.use_supabase:
                 try:
-                    # Try fetching with topic column
+                    # topic sütunuyla çek
                     response = self.supabase.table("sessions").select("session_id, updated_at, topic").execute()
                     if response.data:
                         sessions_list = response.data
                 except Exception as e:
-                    # Fallback: Column 'topic' likely doesn't exist
+                    # topic sütunu yoksa
                     logger.warning(f"Failed to list with topic, attempting fallback: {e}")
                     try:
-                        # Fetch state to extract topic manually (slower but works without schema change)
+                        # topic sütunu olmadan çek
                         response = self.supabase.table("sessions").select("session_id, updated_at, state").execute()
                         if response.data:
                             for record in response.data:
@@ -124,7 +132,7 @@ class DatabaseService:
                         logger.error(f"Supabase list sessions completely failed: {e2}")
                         
             else:
-                # Local file logic (unchanged)
+                # Yerel dosya mantığı (değişmedi)
                 if os.path.exists(self.local_file):
                     with open(self.local_file, 'r') as f:
                         data = json.load(f)
@@ -152,34 +160,30 @@ class DatabaseService:
                                 "topic": topic or "Untitled Document"
                             })
                         
-                        # Lazy Save
+                        # Lazy save islemi - dosya degisti ise kaydet
                         if modified:
                              with open(self.local_file, 'w') as f:
                                 json.dump(data, f)
 
         except Exception as e:
             logger.error(f"Failed to list sessions: {e}")
-        
-        # Sort by updated_at desc
+         
         sessions_list.sort(key=lambda x: x.get("updated_at", ""), reverse=True)
         return sessions_list
 
     def delete_session(self, session_id: str):
-        """Delete a session"""
         if self.use_supabase:
             try:
                 self.supabase.table("sessions").delete().eq("session_id", session_id).execute()
             except Exception as e:
                 logger.error(f"Supabase delete failed (continuing to local delete): {e}")
-        
-        # Always try to delete local
+    
         try:
              self._delete_local(session_id)
         except Exception as e:
              logger.error(f"Local delete failed: {e}")
 
     def _save_local(self, session_id: str, data: Dict):
-        """Helper for local JSON storage"""
         sessions = {}
         if os.path.exists(self.local_file):
             try:
@@ -194,7 +198,6 @@ class DatabaseService:
             json.dump(sessions, f)
 
     def _load_local(self, session_id: str) -> Optional[Dict]:
-        """Helper for local JSON loading"""
         if not os.path.exists(self.local_file):
             return None
             
@@ -210,7 +213,7 @@ class DatabaseService:
         return None
 
     def _delete_local(self, session_id: str):
-        """Helper to delete from local storage"""
+        """delete from local storage"""
         if not os.path.exists(self.local_file):
             return
             
@@ -225,7 +228,6 @@ class DatabaseService:
         except Exception as e:
             logger.error(f"Local delete error: {e}")
 
-# Singleton instance
 _db_service = None
 
 def get_db_service() -> DatabaseService:

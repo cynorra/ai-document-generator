@@ -1,6 +1,5 @@
 """
 Tavily Service
-Web research using Tavily API
 """
 from typing import List, Dict, Optional
 from tavily import TavilyClient
@@ -11,7 +10,7 @@ import asyncio
 
 class TavilyService:
     """
-    Handles web research using Tavily API
+    tavily api ile web araştırması
     """
     
     def __init__(self):
@@ -43,7 +42,7 @@ class TavilyService:
         try:
             logger.info(f"Tavily search: {query}")
             
-            # Run in thread pool (Tavily is sync)
+            # tavily senkron olduğu için thread pool da çalıştırıyoruz
             loop = asyncio.get_event_loop()
             response = await loop.run_in_executor(
                 None,
@@ -69,7 +68,7 @@ class TavilyService:
                     "published_date": item.get("published_date")
                 })
             
-            # Add AI answer if available
+            # cevap varsa yazdırır
             ai_answer = response.get("answer")
             if ai_answer:
                 logger.info(f"Tavily AI Answer: {ai_answer[:100]}...")
@@ -137,14 +136,14 @@ class TavilyService:
         """
         logger.info(f"Comprehensive research on: {topic}")
         
-        # Main topic search
+        # ana konunun searchi
         main_results = await self.search(
             query=topic,
             max_results=max_results // 2,
             search_depth="advanced"
         )
         
-        # Subtopic searches
+        # alt konularin searchi
         subtopic_results = {}
         if subtopics:
             for subtopic in subtopics:
@@ -191,12 +190,9 @@ class TavilyService:
             logger.error(f"Failed to extract content from {url}: {e}")
             return None
 
-
-# Singleton instance
 _tavily_service: Optional[TavilyService] = None
 
 def get_tavily_service() -> TavilyService:
-    """Get singleton Tavily service"""
     global _tavily_service
     if _tavily_service is None:
         _tavily_service = TavilyService()

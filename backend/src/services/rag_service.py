@@ -1,6 +1,6 @@
 """
 RAG Service
-Retrieval-Augmented Generation with FAISS or Chroma vector store
+Araştırma sonuçlarını vektör olarak saklar. Yazma sırasında 'bu bölüme en uygun kaynakları getirme' işlemini yapar. FAISS kullanıldı
 """
 from typing import List, Dict, Optional, Tuple, Type
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -14,7 +14,6 @@ import pickle
 import shutil
 import asyncio
 
-# Vector Store Imports
 try:
     from langchain_community.vectorstores import FAISS
     FAISS_AVAILABLE = True
@@ -32,7 +31,7 @@ except ImportError:
 
 class RAGService:
     """
-    Manages vector store and retrieval for RAG
+    Vektör veritabanı yönetimini ve RAG işlemlerini yönetir.
     """
     
     def __init__(self):
@@ -40,7 +39,7 @@ class RAGService:
         self.vector_store: Optional[VectorStore] = None
         self.documents: List[Document] = []
         
-        # Determine vector DB type
+        # Vector DB tipini belirleme
         self.db_type = settings.vector_db.lower()
         if self.db_type == "faiss" and not FAISS_AVAILABLE:
             logger.warning("FAISS not available, falling back to Chroma")
@@ -48,11 +47,11 @@ class RAGService:
         
         if self.db_type == "chromadb" and not CHROMA_AVAILABLE:
             logger.error("ChromaDB requested but not available!")
-            # Fatal error potentially, but let's try to proceed
+            
         
         logger.info(f"Using Vector DB: {self.db_type}")
 
-        # Text splitter for chunking
+        # Text splitter chunking işlemi için
         self.text_splitter = RecursiveCharacterTextSplitter(
             chunk_size=settings.chunk_size,
             chunk_overlap=settings.chunk_overlap,
@@ -63,7 +62,6 @@ class RAGService:
         self.store_path = settings.vector_store_path
         os.makedirs(self.store_path, exist_ok=True)
         
-        # Initialize if persistent (Chroma loads automatically)
         if self.db_type == "chromadb" and CHROMA_AVAILABLE:
             try:
                 self.vector_store = Chroma(
@@ -79,7 +77,7 @@ class RAGService:
         texts: List[str],
         metadatas: Optional[List[Dict]] = None
     ) -> int:
-        """Add documents to vector store"""
+        """Vector store dokumanlari ekle"""
         if not texts:
             return 0
         
@@ -89,11 +87,9 @@ class RAGService:
         docs = []
         for i, text in enumerate(texts):
             metadata = metadatas[i] if metadatas and i < len(metadatas) else {}
-            # Update metadata to ensure plain types for Chroma
             clean_meta = {k: str(v) if not isinstance(v, (str, int, float, bool)) else v for k, v in metadata.items()}
             docs.append(Document(page_content=text, metadata=clean_meta))
         
-        # Chunk documents
         chunks = self.text_splitter.split_documents(docs)
         logger.info(f"Split into {len(chunks)} chunks")
         
@@ -108,7 +104,7 @@ class RAGService:
                 
             elif self.db_type == "faiss" and FAISS_AVAILABLE:
                 if self.vector_store is None:
-                    # Create new FAISS store
+                    # yeni FAISS store
                     self.vector_store = await FAISS.afrom_documents(
                         chunks,
                         self.llm_service.embeddings
@@ -128,7 +124,7 @@ class RAGService:
         self,
         research_results: List[Dict]
     ) -> int:
-        """Add Tavily research results to vector store"""
+        """tavily araştırma sonuçlarını ekler"""
         texts = []
         metadatas = []
         
@@ -153,7 +149,7 @@ class RAGService:
         top_k: Optional[int] = None,
         filter_metadata: Optional[Dict] = None
     ) -> List[Document]:
-        """Retrieve relevant documents"""
+        """ilgili dökümanları çeker"""
         if self.vector_store is None:
             return []
         
@@ -173,7 +169,7 @@ class RAGService:
         query: str,
         top_k: Optional[int] = None
     ) -> List[Tuple[Document, float]]:
-        """Retrieve documents with relevance scores"""
+        """ilgili dökümanları alaka skoruna gore çeker"""
         if self.vector_store is None:
             return []
         
@@ -190,7 +186,7 @@ class RAGService:
         top_k: int = 5,
         include_sources: bool = True
     ) -> Dict[str, any]:
-        """Get formatted context for LLM"""
+        """LLM için formatlanmış bağlam alır"""
         docs_and_scores = await self.retrieve_with_scores(query, top_k)
         
         if not docs_and_scores:
@@ -206,7 +202,7 @@ class RAGService:
             title = doc.metadata.get("title", "Unknown Source")
             url = doc.metadata.get("url", "#")
             
-            # Format: [1] Title: ... Content: ...
+            # Format: [1] Title: ... Content: ... şeklinde
             context_parts.append(f"[{i}] Title: {title}\nURL: {url}\nContent: {doc.page_content}\n")
             
             if include_sources:
@@ -224,21 +220,20 @@ class RAGService:
         }
     
     def save_vector_store(self, name: str = "default") -> bool:
-        """Save vector store to disk"""
+        """diske vektor store u kaydeder"""
         if self.vector_store is None:
             return False
         
         try:
             if self.db_type == "chromadb":
-                 # Chroma auto-saves, but we can verify persist
-                 # In newer langchain, it might happen on destruct or update
+                 # Chroma oto saveler
                  return True
             
             elif self.db_type == "faiss":
                 path = os.path.join(self.store_path, name)
                 self.vector_store.save_local(path)
                 
-                # Save documents separately
+                # dökümanları ayrı kaydeder
                 docs_path = os.path.join(self.store_path, f"{name}_docs.pkl")
                 with open(docs_path, "wb") as f:
                     pickle.dump(self.documents, f)
@@ -250,10 +245,10 @@ class RAGService:
         return False
     
     def load_vector_store(self, name: str = "default") -> bool:
-        """Load vector store from disk"""
+        """vektör store u diskten yükler"""
         try:
             if self.db_type == "chromadb":
-                 # Chroma loads in __init__
+                 # Chroma __init__ de yükler
                  if self.vector_store is None and CHROMA_AVAILABLE:
                       self.vector_store = Chroma(
                         persist_directory=os.path.join(self.store_path, "chroma_db"),
@@ -269,7 +264,7 @@ class RAGService:
                     allow_dangerous_deserialization=True
                 )
                 
-                # Load documents
+                # dökümanları yükler
                 docs_path = os.path.join(self.store_path, f"{name}_docs.pkl")
                 if os.path.exists(docs_path):
                     with open(docs_path, "rb") as f:
@@ -282,13 +277,12 @@ class RAGService:
         return False
     
     def clear_vector_store(self):
-        """Clear the vector store"""
         self.vector_store = None
         self.documents = []
         
         try:
             if self.db_type == "chromadb":
-                # Delete files
+                # dosyaları siler
                 db_path = os.path.join(self.store_path, "chroma_db")
                 if os.path.exists(db_path):
                     shutil.rmtree(db_path)
@@ -304,7 +298,6 @@ class RAGService:
             "chunk_size": settings.chunk_size,
         }
 
-# Singleton instance
 _rag_service: Optional[RAGService] = None
 
 def get_rag_service() -> RAGService:

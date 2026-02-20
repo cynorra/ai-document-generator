@@ -1,6 +1,5 @@
 """
 Export Service
-Exports documents to DOCX and PDF formats
 """
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
@@ -32,17 +31,17 @@ class ExportService:
         metadata: Dict,
         filename: str = None
     ) -> str:
-        """Export to DOCX format"""
+        """docx formatında export eder"""
         doc = Document()
         
-        # Title page
+        # başlık
         title = doc.add_heading(metadata.get("topic", "Document"), 0)
         title.alignment = WD_ALIGN_PARAGRAPH.CENTER
         
-        # Removed "Generated" line as requested
+        # generated satiri oluyor onu kaldirmak icin
         doc.add_page_break()
         
-        # Table of contents (simple)
+        # içindekiler
         doc.add_heading("Table of Contents", 1)
         for i, section in enumerate(sections, 1):
             doc.add_paragraph(f"{i}. {section['title']}", style='List Number')
@@ -50,16 +49,15 @@ class ExportService:
         
         # Sections
         for section in sections:
-            # Clean content: Remove "### References for this section" and everything after
-            # Clean content: Remove "### References for this section" and everything after
+            # Uretirken ## gibi ref'i yanlis veriyordu onu kaldirmak icin
             content = section['content']
             if "### References for this section" in content:
                 content = content.split("### References for this section")[0]
             
-            # Add Section Title (Heading 1)
+            # Section basligi
             doc.add_heading(section['title'], 1)
             
-            # Parse Markdown Content
+            # icerigi parse et
             import re
             lines = content.split('\n')
             for line in lines:
@@ -67,34 +65,31 @@ class ExportService:
                 if not line:
                     continue
                 
-                # Handle Headings
+                # basliklar
                 if line.startswith('#'):
-                    # Count level
+                    # level sayisi
                     level = min(line.count('#'), 3) + 1 # +1 because section title is H1
                     text = line.replace('#', '').strip()
                     doc.add_heading(text, level)
                 
-                # Handle List Items (Bullet)
+                # bullet listeler
                 elif line.startswith('- ') or line.startswith('* '):
                     text = line[2:].strip()
                     p = doc.add_paragraph(text, style='List Bullet')
                 
-                # Handle List Items (Numbered)
+                # numarali listeler
                 elif re.match(r'^\d+\.', line):
                     text = re.sub(r'^\d+\.', '', line).strip()
                     p = doc.add_paragraph(text, style='List Number')
                 
-                # Normal Paragraph
+                # normal paragraflar
                 else:
-                    # Simple bold/italic cleanup for Word (Markdown to Plain)
-                    # Removing ** and * markers but keeping text
                     clean_text = line.replace('**', '').replace('*', '')
                     doc.add_paragraph(clean_text)
 
             doc.add_page_break()
         
-        # Save
-        # Filename handling
+        # dosya adi
         if not filename:
             safe_topic = re.sub(r'[^\w\s-]', '', metadata.get("topic", "Document")).strip().replace(' ', '_')
             filename = f"{safe_topic}.docx"
@@ -137,14 +132,14 @@ class ExportService:
             
             styles = getSampleStyleSheet()
             
-            # --- Define Academic Styles ---
+            # Akademik Stili IEEE formatina uygun
             title_style = ParagraphStyle(
                 'AcademicTitle',
                 parent=styles['Heading1'],
                 fontName='Times-Bold',
                 fontSize=24,
                 leading=28,
-                alignment=1,  # Center
+                alignment=1,  # ortala
                 spaceAfter=30
             )
             
@@ -154,7 +149,7 @@ class ExportService:
                 fontName='Times-Roman',
                 fontSize=12,
                 leading=14,
-                alignment=1,  # Center
+                alignment=1,  # ortala
                 spaceAfter=6
             )
             
@@ -184,7 +179,7 @@ class ExportService:
                 fontName='Times-Roman',
                 fontSize=12,
                 leading=18,
-                alignment=4,  # Justify
+                alignment=4,  # iki yana yasla
                 spaceAfter=12
             )
             
@@ -199,7 +194,7 @@ class ExportService:
 
             story = []
             
-            # --- Title Page ---
+            # Baslik
             story.append(Spacer(1, 2*inch))
             story.append(Paragraph(html.escape(metadata.get("topic", "Document")), title_style))
             story.append(Spacer(1, 0.5*inch))
@@ -213,40 +208,40 @@ class ExportService:
                  
             story.append(PageBreak())
             
-            # --- Citation Processing ---
-            # We need to re-index all citations to be global
-            global_sources = [] # List of {url, title, id}
-            url_map = {} # url -> global_id (1-based)
+            # Kaynak isleme
+            # tum durumlar icin yeniden indeksleme yapmamiz gerek
+            global_sources = [] 
+            url_map = {} 
             next_id = 1
 
-            # Helper to clean markdown roughly for ReportLab
+            # markdown duzenleme
             def format_text(text):
-                # Escape XML first
+                # XML karakterlerini duzelt
                 t = html.escape(str(text))
-                # Restore bold/italic tags
+                # bold/italic etiketlerini duzelt
                 t = re.sub(r'\*\*(.*?)\*\*', r'<b>\1</b>', t)
                 t = re.sub(r'\*(.*?)\*', r'<i>\1</i>', t)
                 return t
 
-            # Process Sections
+            # bolumleri isleme
             for section in sections:
                 story.append(Paragraph(html.escape(section.get('title', 'Section')), h1_style))
                 
                 raw_content = section['content']
                 local_sources = section.get('sources', [])
                 
-                # Cleanup local references block if present
+                # kaynak bolumunu temizle
                 if "### References for this section" in raw_content:
                     raw_content = raw_content.split("### References for this section")[0]
 
-                # Callback to replace local [N] with global [M]
+                # yerel [N] -> global [M] degistir
                 def replace_citation(match):
                     nonlocal next_id
                     try:
                         local_idx = int(match.group(1)) - 1
                         if 0 <= local_idx < len(local_sources):
                             src = local_sources[local_idx]
-                            # Handle string vs dict sources
+                            # string vs dict kaynaklari duzeltme
                             if isinstance(src, str):
                                 url = src
                                 title = src
@@ -254,7 +249,7 @@ class ExportService:
                                 url = src.get('url', '')
                                 title = src.get('title', url)
                             
-                            if not url: return match.group(0) # Keep original if no URL
+                            if not url: return match.group(0) # URL yoksa oldugu gibi birak
 
                             if url not in url_map:
                                 url_map[url] = next_id
@@ -266,11 +261,11 @@ class ExportService:
                         pass
                     return match.group(0) # Fallback
 
-                # Apply citation replacement
-                # Look for [1], [12], etc.
+                # alinti degistir
+                # [1], [12] gibi olanlari bul
                 processed_content = re.sub(r'\[(\d+)\]', replace_citation, raw_content)
 
-                # Render paragraphs
+                # paragraflari duzenle
                 paras = processed_content.split('\n\n')
                 for p in paras:
                     p = p.strip()
@@ -286,19 +281,19 @@ class ExportService:
                 
                 story.append(PageBreak())
                 
-            # --- References ---
+            # Kaynaklar
             if global_sources:
                 story.append(Paragraph("References", h1_style))
                 story.append(Spacer(1, 0.2*inch))
                 
-                # Sort by ID (appearance order)
+                # ID sirasina gore duzenleme
                 sorted_sources = sorted(global_sources, key=lambda x: x['id'])
                 
                 for src in sorted_sources:
                     try:
                          safe_title = html.escape(str(src['title']))
                          safe_url = html.escape(str(src['url']))
-                         # Format: [1] Title. Available at: URL
+                         # format: [1] Title. Available at: URL
                          ref_text = f"[{src['id']}] {safe_title}.<br/><font size=9 color='blue'>Available at: {safe_url}</font>"
                          story.append(Paragraph(ref_text, ref_style))
                          story.append(Spacer(1, 0.1*inch))
@@ -314,8 +309,6 @@ class ExportService:
             logger.error(f"PDF Export failed: {e}")
             raise
 
-
-# Singleton
 _export_service = None
 
 def get_export_service() -> ExportService:
