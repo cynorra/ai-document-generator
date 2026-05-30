@@ -54,7 +54,7 @@ class RAGService:
         # Text splitter chunking işlemi için
         self.text_splitter = RecursiveCharacterTextSplitter(
             chunk_size=settings.chunk_size,
-            chunk_overlap=settings.chunk_overlap,
+            chunk_overlap=settings.chunk_overlap, # bölüm sonu ile sonraki bölüm başı 200 karakter örtüşsün, 200 karakterlik chunklar
             length_function=len,
             separators=["\n\n", "\n", ". ", " ", ""]
         )
